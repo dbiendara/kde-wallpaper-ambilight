@@ -1,0 +1,18 @@
+{
+  "KPackageStructure": "Plasma/Applet",
+  "KPlugin": {
+    "Authors": [
+      {
+        "Name": "Dennis"
+      }
+    ],
+    "Category": "Windows and Tasks",
+    "Description": "Zeigt Icon und Namen des aktuell aktiven Programms in der Top-Bar an",
+    "Icon": "preferences-system-windows",
+    "Id": "de.dennis.activewindow",
+    "License": "MIT",
+    "Name": "Aktives Programm",
+    "Version": "1.0.0"
+  },
+  "X-Plasma-API-Minimum-Version": "6.0"
+}

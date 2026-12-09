@@ -1,0 +1,6 @@
+[Unit]
+Description=Synchronized Wallpaper Changer for all KDE Monitors
+
+[Service]
+Type=oneshot
+ExecStart=/home/dennis/scripts/next-wallpaper.sh

@@ -1,0 +1,18 @@
+{
+  "KPackageStructure": "Plasma/Applet",
+  "KPlugin": {
+    "Authors": [
+      {
+        "Name": "Dennis"
+      }
+    ],
+    "Category": "Multimedia",
+    "Description": "Zeigt den aktuell spielenden Medien-Track als schmale Pill in der Top-Bar",
+    "Icon": "media-playback-start",
+    "Id": "de.dennis.mediapill",
+    "License": "MIT",
+    "Name": "Medien-Pill",
+    "Version": "1.0.0"
+  },
+  "X-Plasma-API-Minimum-Version": "6.0"
+}

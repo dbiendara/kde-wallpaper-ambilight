@@ -1,0 +1,439 @@
+#!/usr/bin/env python3
+"""Synchronisiert [palettes.material_you] in ~/.config/starship.toml mit KDE MaterialYouDark."""
+
+import colorsys
+import configparser
+import json
+import os
+import re
+import shutil
+import socket
+import subprocess
+import time
+from pathlib import Path
+
+COLORS_FILE = Path.home() / ".local/share/color-schemes/MaterialYouDark.colors"
+STARSHIP_FILE = Path.home() / ".config/starship.toml"
+FASTFETCH_FILE = Path.home() / ".config/fastfetch/config.jsonc"
+VIVALDI_CSS_FILE = Path.home() / ".config/vivaldi-custom-css/material-you.css"
+WALLPAPER_STATE_FILE = Path.home() / ".cache/current-sync-wallpaper.txt"
+
+
+ALU87A_COORDS = [
+    (0,0),(0,2),(0,3),(0,4),(0,5),(0,6),(0,7),(0,8),(0,9),(0,10),(0,11),(0,12),(0,13),(0,14),(0,15),(0,16),
+    (1,0),(1,1),(1,2),(1,3),(1,4),(1,5),(1,6),(1,7),(1,8),(1,9),(1,10),(1,11),(1,12),(1,13),(1,14),(1,15),(1,16),
+    (2,0),(2,1),(2,2),(2,3),(2,4),(2,5),(2,6),(2,7),(2,8),(2,9),(2,10),(2,11),(2,12),(3,13),(2,14),(2,15),(2,16),
+    (3,0),(3,1),(3,2),(3,3),(3,4),(3,5),(3,6),(3,7),(3,8),(3,9),(3,10),(3,11),(3,12),
+    (4,0),(4,1),(4,2),(4,3),(4,4),(4,5),(4,6),(4,7),(4,8),(4,9),(4,10),(4,11),(4,13),(4,15),
+    (5,0),(5,1),(5,2),(5,6),(5,10),(5,11),(5,12),(5,13),(5,14),(5,15),(5,16),
+]
+
+
+def build_spatial_wallpaper_rgb(primary: str, secondary: str, tertiary: str) -> dict[str, str]:
+    """Projiziert das aktuelle Wallpaper räumlich auf ALLE RGB-Geräte:
+    - Tastatur (88 LEDs, 6x17) + Maus rechts daneben (20x6 Raster)
+    - Thermaltake Tower-Case (100% anhand realer Fotos gemappt):
+      * ASUS PRIME X470-PRO (8 LEDs): Back I/O oben-rechts, Center Mitte, Header 1 links hinter GPU, Header 2 obere Lüfter
+      * RAM 0 (unten) & RAM 1 (oben): je 8 LEDs horizontal unter dem CPU-Kühler
+      * Corsair Lighting Node Pro (120 LEDs): 0..7 Boden, 8..15 rechts-unten, 16..23 über CPU-Kühler, 24..31 oben-rechts
+    Bei S/W-Wallpapern greift sauber das Orange/Gold/Glut-Rot-Fallback.
+    """
+    fallback = {
+        "keyboard": ",".join([primary] * 33 + [secondary] * 30 + [tertiary] * 25),
+        "mouse": primary,
+        "board": ",".join([tertiary] * 6 + [secondary] + [primary]),
+        "ram0": secondary,
+        "ram1": secondary,
+        "corsair": primary,
+    }
+    try:
+        if not WALLPAPER_STATE_FILE.exists():
+            return fallback
+        wp_path = Path(WALLPAPER_STATE_FILE.read_text(encoding="utf-8").strip())
+        if "monochrome" in str(wp_path).lower() or not wp_path.is_file():
+            return fallback
+
+        from PIL import Image, ImageFilter
+        im = Image.open(wp_path).convert("RGB")
+
+        small = im.resize((64, 64), Image.Resampling.BILINEAR)
+        pxs = list(small.get_flattened_data()) if hasattr(small, "get_flattened_data") else list(small.getdata())
+        colored = sum(1 for r, g, b in pxs if (max(r, g, b) > 38 and (max(r, g, b) - min(r, g, b)) / max(r, g, b) >= 0.16))
+        if colored < len(pxs) * 0.04:
+            return fallback
+
+        def boost_pixel(px: tuple[int, int, int], min_sat: float = 0.80, min_v: float = 0.40) -> str:
+            r, g, b = px
+            h, s, v = colorsys.rgb_to_hsv(r / 255.0, g / 255.0, b / 255.0)
+            if s > 0.06:
+                s = min(1.0, max(s * 1.55, min_sat))
+            v = max(min_v, min(1.0, v * 1.15))
+            rr, gg, bb = colorsys.hsv_to_rgb(h, s, v)
+            return f"{int(rr * 255):02X}{int(gg * 255):02X}{int(bb * 255):02X}"
+
+        # 1. Tastatur (Spalten 0..16) + Maus rechts (Spalten 17..19) auf 20x6 Raster
+        grid_km = im.resize((80, 24), Image.Resampling.BILINEAR).filter(ImageFilter.GaussianBlur(radius=1.2))
+        grid_km = grid_km.resize((20, 6), Image.Resampling.BOX)
+        kb_leds = [boost_pixel(grid_km.getpixel((c_idx, r_idx)), min_sat=0.75, min_v=0.35) for r_idx, c_idx in ALU87A_COORDS]
+
+        samples = [(c, r) for c in (17, 18, 19) for r in (2, 3, 4)]
+        mr = sum(grid_km.getpixel((c, r))[0] for c, r in samples) // len(samples)
+        mg = sum(grid_km.getpixel((c, r))[1] for c, r in samples) // len(samples)
+        mb = sum(grid_km.getpixel((c, r))[2] for c, r in samples) // len(samples)
+        mouse_col = boost_pixel((mr, mg, mb), min_sat=0.85, min_v=0.45)
+
+        # 2. Gehäuse-2D-Sampler (20x20 weichgezeichnetes Wallpaper für flüssige Zonen-Übergänge)
+        case_img = im.resize((80, 80), Image.Resampling.BILINEAR).filter(ImageFilter.GaussianBlur(radius=3.0))
+        case_img = case_img.resize((20, 20), Image.Resampling.BOX)
+
+        def sample_case(xf: float, yf: float, min_sat: float = 0.96, min_v: float = 0.55) -> str:
+            cx = max(0, min(19, int(xf * 19.99)))
+            cy = max(0, min(19, int(yf * 19.99)))
+            return boost_pixel(case_img.getpixel((cx, cy)), min_sat=min_sat, min_v=min_v)
+
+        # ASUS PRIME X470-PRO (8 LEDs):
+        # 0-1: Back I/O (oben rechts), 2-5: Center (Mitte), 6: RGB Header 1 (links hinter GPU), 7: RGB Header 2 (obere Lüfter)
+        c_backio  = sample_case(0.72, 0.25)
+        c_center  = sample_case(0.55, 0.45)
+        c_header1 = sample_case(0.22, 0.52)
+        c_header2 = sample_case(0.50, 0.10, min_sat=1.0, min_v=0.75)  # obere Lüfter extra satt!
+        board_leds = ",".join([c_backio, c_backio, c_center, c_center, c_center, c_center, c_header1, c_header2])
+
+        # RAM 1 (oberer Riegel unter CPU-Kühler, 8 LEDs horizontal) & RAM 0 (unterer Riegel, 8 LEDs)
+        ram1_leds = ",".join(sample_case(0.45 + i * 0.055, 0.56) for i in range(8))
+        ram0_leds = ",".join(sample_case(0.45 + i * 0.055, 0.64) for i in range(8))
+
+        # Corsair Lighting Node Pro (120 LEDs):
+        # 0..7: Boden-Strip (unten links->rechts), 8..15: unten-rechts, 16..23: über CPU-Kühler, 24..31: oben-rechts
+        corsair_leds = (
+            [sample_case(0.35 + i * 0.07, 0.90, min_sat=1.0, min_v=0.65) for i in range(8)]
+            + [sample_case(0.75, 0.78 - i * 0.04, min_sat=1.0, min_v=0.65) for i in range(8)]
+            + [sample_case(0.55 + i * 0.04, 0.32, min_sat=1.0, min_v=0.65) for i in range(8)]
+            + [sample_case(0.85, 0.25, min_sat=1.0, min_v=0.65) for _ in range(8)]
+            + [sample_case(0.50, 0.50, min_sat=1.0, min_v=0.60)] * 88
+        )
+
+        return {
+            "keyboard": ",".join(kb_leds),
+            "mouse": mouse_col,
+            "board": board_leds,
+            "ram0": ram0_leds,
+            "ram1": ram1_leds,
+            "corsair": ",".join(corsair_leds),
+        }
+    except Exception:
+        return fallback
+
+
+def extract_wallpaper_led_palette(fallback_hex: str) -> tuple[str, str, str]:
+    """Extrahiert die 3 dominantesten, klar getrennten Farben direkt aus dem aktuellen Wallpaper.
+    Bei Schwarz/Weiß-Wallpapern greift automatisch das Orange/Gold/Glut-Rot-Fallback.
+    """
+    def hsv_to_hex(h: float, s: float, v: float) -> str:
+        rr, gg, bb = colorsys.hsv_to_rgb(h % 1.0, max(0.0, min(1.0, s)), max(0.0, min(1.0, v)))
+        return f"{int(rr * 255):02X}{int(gg * 255):02X}{int(bb * 255):02X}"
+
+    def orange_fallback() -> tuple[str, str, str]:
+        return (
+            hsv_to_hex(24.0 / 360.0, 1.0, 0.95),  # Orange
+            hsv_to_hex(42.0 / 360.0, 1.0, 0.92),  # Bernstein-Gold
+            hsv_to_hex(8.0 / 360.0, 1.0, 0.94),   # Glut-Rot
+        )
+
+    try:
+        if not WALLPAPER_STATE_FILE.exists():
+            raise FileNotFoundError()
+        wp_path = Path(WALLPAPER_STATE_FILE.read_text(encoding="utf-8").strip())
+        if "monochrome" in str(wp_path).lower():
+            return orange_fallback()
+        if not wp_path.is_file():
+            raise FileNotFoundError()
+
+        from PIL import Image
+        im = Image.open(wp_path).convert("RGB").resize((120, 120), Image.Resampling.BILINEAR)
+        pixels = list(im.get_flattened_data()) if hasattr(im, "get_flattened_data") else list(im.getdata())
+
+        # 36 Hue-Buckets (je 10 Grad) gewichtet nach Flaeche * Saettigung
+        buckets = [0.0] * 36
+        bucket_h_sum = [0.0] * 36
+        colored_pixels = 0
+        total_pixels = len(pixels)
+
+        for r, g, b in pixels:
+            h, s, v = colorsys.rgb_to_hsv(r / 255.0, g / 255.0, b / 255.0)
+            if s >= 0.16 and v >= 0.15:
+                colored_pixels += 1
+                idx = int(h * 36) % 36
+                weight = (s ** 1.4) * (0.4 + 0.6 * v)
+                buckets[idx] += weight
+                # Zirkulaeren Mittelwert innerhalb des 10-Grad-Buckets naehern
+                bucket_h_sum[idx] += h * weight
+
+        # Wenn weniger als 4 % der Pixel wirklich farbig sind -> S/W-Wallpaper -> Orange-Fallback
+        if colored_pixels < total_pixels * 0.04:
+            return orange_fallback()
+
+        # Lokale Peaks / staerkste Buckets mit mind. 35 Grad Abstand (4 Buckets) waehlen
+        ranked = sorted(range(36), key=lambda i: buckets[i], reverse=True)
+        chosen_hues: list[float] = []
+        min_weight = buckets[ranked[0]] * 0.06  # Nebenfarbe muss mind. 6 % des Haupt-Peaks haben
+
+        def hue_dist_deg(h1: float, h2: float) -> float:
+            d = abs(h1 - h2) * 360.0
+            return min(d, 360.0 - d)
+
+        for idx in ranked:
+            if buckets[idx] < min_weight:
+                break
+            avg_h = (bucket_h_sum[idx] / buckets[idx]) if buckets[idx] > 0 else (idx + 0.5) / 36.0
+            if all(hue_dist_deg(avg_h, ch) >= 36.0 for ch in chosen_hues):
+                chosen_hues.append(avg_h)
+                if len(chosen_hues) == 3:
+                    break
+
+        if not chosen_hues:
+            return orange_fallback()
+
+        # Falls das Bild nur 1 oder 2 echte Farben hat, harmonisch ergaenzen
+        while len(chosen_hues) < 3:
+            shift = 32.0 if len(chosen_hues) == 1 else -32.0
+            chosen_hues.append((chosen_hues[0] + shift / 360.0) % 1.0)
+
+        return (
+            hsv_to_hex(chosen_hues[0], 1.0, 0.95),
+            hsv_to_hex(chosen_hues[1], 1.0, 0.92),
+            hsv_to_hex(chosen_hues[2], 1.0, 0.94),
+        )
+    except Exception:
+        r, g, b = int(fallback_hex[1:3], 16) / 255.0, int(fallback_hex[3:5], 16) / 255.0, int(fallback_hex[5:7], 16) / 255.0
+        h, s, _ = colorsys.rgb_to_hsv(r, g, b)
+        if s <= 0.14:
+            return orange_fallback()
+        return (
+            hsv_to_hex(h, 1.0, 0.95),
+            hsv_to_hex(h + 28.0 / 360.0, 1.0, 0.92),
+            hsv_to_hex(h + 58.0 / 360.0, 1.0, 0.94),
+        )
+
+
+def hex_to_ansi_fg(c: str) -> str:
+    r, g, b = int(c[1:3], 16), int(c[3:5], 16), int(c[5:7], 16)
+    return f"38;2;{r};{g};{b}"
+
+
+def to_hex(val: str, fallback: str) -> str:
+    if not val:
+        return fallback
+    val = val.strip()
+    if val.startswith("#") and len(val) in (4, 7):
+        return val
+    parts = [p.strip() for p in val.split(",")]
+    if len(parts) >= 3 and all(p.isdigit() for p in parts[:3]):
+        r, g, b = (int(parts[0]), int(parts[1]), int(parts[2]))
+        return f"#{r:02x}{g:02x}{b:02x}"
+    return fallback
+
+
+def mix_hex(c1: str, c2: str, t: float) -> str:
+    r1, g1, b1 = int(c1[1:3], 16), int(c1[3:5], 16), int(c1[5:7], 16)
+    r2, g2, b2 = int(c2[1:3], 16), int(c2[3:5], 16), int(c2[5:7], 16)
+    r = int(r1 + (r2 - r1) * t)
+    g = int(g1 + (g2 - g1) * t)
+    b = int(b1 + (b2 - b1) * t)
+    return f"#{r:02x}{g:02x}{b:02x}"
+
+
+def main() -> None:
+    if not COLORS_FILE.exists() or not STARSHIP_FILE.exists():
+        return
+
+    cfg = configparser.RawConfigParser(strict=False)
+    cfg.optionxform = str
+    cfg.read(COLORS_FILE, encoding="utf-8")
+
+    def get(section: str, key: str, fallback: str) -> str:
+        if cfg.has_section(section) and cfg.has_option(section, key):
+            return to_hex(cfg.get(section, key), fallback)
+        return fallback
+
+    bg_dark = get("Colors:Window", "BackgroundNormal", "#1a1414")
+    bg_alt = get("Colors:Button", "BackgroundAlternate", "#2c2222")
+    fg_light = get("Colors:Window", "ForegroundNormal", "#f4e6e6")
+    accent = get("Colors:Selection", "BackgroundNormal", "#8a4a4a")
+    focus = get("Colors:Button", "DecorationFocus", "#f0b0a8")
+    positive = get("Colors:Window", "ForegroundPositive", "#8bc34a")
+    neutral = get("Colors:Window", "ForegroundNeutral", "#e0a040")
+    negative = get("Colors:Window", "ForegroundNegative", "#e05050")
+    link = get("Colors:Window", "ForegroundLink", "#7aa2f7")
+
+    # Harmonische Material-You-Palette fuer die Starship-Pills
+    # cyan = User-Pill (heller Primary-Akzent + dunkle Schrift)
+    # blue = Directory-Pill (satter Secondary-Akzent + helle Schrift)
+    # violet = Time-Pill (dezenter Surface-Akzent + helle Schrift)
+    fill_line = mix_hex(bg_dark, focus, 0.35)
+    dir_pill = mix_hex(bg_dark, accent, 0.48)
+    time_pill = mix_hex(bg_alt, focus, 0.25)
+    bright_text = mix_hex(fg_light, "#ffffff", 0.75)
+
+    palette_block = (
+        "# BEGIN MATERIAL_YOU_PALETTE (auto-updated by kde-material-you-colors)\n"
+        "[palettes.material_you]\n"
+        f'base03 = "{bg_dark}"\n'
+        f'base02 = "{bg_alt}"\n'
+        f'base01 = "{fill_line}"\n'
+        f'base00 = "{fill_line}"\n'
+        f'base0 = "{fg_light}"\n'
+        f'base1 = "{fg_light}"\n'
+        f'base2 = "{bright_text}"\n'
+        f'base3 = "{bright_text}"\n'
+        f'cyan = "{focus}"\n'
+        f'blue = "{dir_pill}"\n'
+        f'violet = "{time_pill}"\n'
+        f'green = "{positive}"\n'
+        f'yellow = "{neutral}"\n'
+        f'orange = "{neutral}"\n'
+        f'red = "{negative}"\n'
+        f'magenta = "{link}"\n'
+        "# END MATERIAL_YOU_PALETTE"
+    )
+
+    text = STARSHIP_FILE.read_text(encoding="utf-8")
+
+    # Palette aktivieren
+    text = re.sub(r'^palette\s*=\s*"[^"]+"', 'palette = "material_you"', text, count=1, flags=re.MULTILINE)
+
+    marker_re = re.compile(
+        r"# BEGIN MATERIAL_YOU_PALETTE.*?# END MATERIAL_YOU_PALETTE",
+        re.DOTALL,
+    )
+    if marker_re.search(text):
+        text = marker_re.sub(palette_block, text, count=1)
+    else:
+        text = text.rstrip() + "\n\n" + palette_block + "\n"
+
+    tmp = STARSHIP_FILE.with_suffix(".toml.tmp")
+    tmp.write_text(text, encoding="utf-8")
+    os.replace(tmp, STARSHIP_FILE)
+
+    # Fastfetch-Farben synchronisieren
+    if FASTFETCH_FILE.exists():
+        try:
+            ff = json.loads(FASTFETCH_FILE.read_text(encoding="utf-8"))
+            logo_c1 = focus
+            logo_c2 = mix_hex(accent, focus, 0.5)
+            logo_c3 = mix_hex(focus, bright_text, 0.45)
+
+            ff.setdefault("logo", {})["color"] = {
+                "1": hex_to_ansi_fg(logo_c1),
+                "2": hex_to_ansi_fg(logo_c2),
+                "3": hex_to_ansi_fg(logo_c3),
+            }
+            ff.setdefault("display", {})["color"] = {
+                "keys": hex_to_ansi_fg(logo_c1),
+                "title": hex_to_ansi_fg(logo_c3),
+                "output": hex_to_ansi_fg(bright_text),
+                "separator": hex_to_ansi_fg(fill_line),
+            }
+            ff_tmp = FASTFETCH_FILE.with_suffix(".jsonc.tmp")
+            ff_tmp.write_text(json.dumps(ff, indent=4) + "\n", encoding="utf-8")
+            os.replace(ff_tmp, FASTFETCH_FILE)
+        except Exception:
+            pass
+
+    # OpenRGB: 5 harmonische Material-You-Farben dynamisch nach Gerätename auf die 5 Gerätegruppen verteilen
+    if shutil.which("openrgb"):
+        try:
+            # Beim Booten kurz auf OpenRGB-Server (Port 6742) warten (im laufenden Betrieb 0 ms)
+            server_ready = False
+            for _ in range(15):
+                try:
+                    with socket.create_connection(("127.0.0.1", 6742), timeout=0.5):
+                        server_ready = True
+                        break
+                except OSError:
+                    time.sleep(1.0)
+            if not server_ready:
+                raise RuntimeError("OpenRGB server not reachable")
+
+            primary, secondary, tertiary = extract_wallpaper_led_palette(focus)
+
+            # Spatial Wallpaper-Ambilight für Tastatur, Maus & komplettes Thermaltake-Gehäuse!
+            rgb_map = build_spatial_wallpaper_rgb(primary, secondary, tertiary)
+
+            list_res = subprocess.run(
+                ["openrgb", "--client", "127.0.0.1:6742", "--list-devices"],
+                capture_output=True,
+                text=True,
+                timeout=3,
+            )
+            cmd = ["openrgb", "--client", "127.0.0.1:6742"]
+            matched = False
+            dram_seen = 0
+            for line in list_res.stdout.splitlines():
+                m = re.match(r"^(\d+):\s+(.+)$", line.strip())
+                if not m:
+                    continue
+                dev_id, dev_name = m.group(1), m.group(2).lower()
+                if "alu87" in dev_name or "keyboard" in dev_name or "dark project" in dev_name:
+                    col = rgb_map["keyboard"]
+                elif "corsair" in dev_name or "lighting node" in dev_name:
+                    col = rgb_map["corsair"]
+                elif "g502" in dev_name or "mouse" in dev_name:
+                    col = rgb_map["mouse"]
+                elif "dram" in dev_name or "ene" in dev_name:
+                    col = rgb_map["ram0"] if (dram_seen % 2 == 0) else rgb_map["ram1"]
+                    dram_seen += 1
+                elif "asus" in dev_name or "prime" in dev_name:
+                    col = rgb_map["board"]
+                else:
+                    col = primary
+                cmd.extend(["-d", dev_id, "-c", col])
+                matched = True
+
+            if matched:
+                subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=4)
+        except Exception:
+            pass
+
+    # Vivaldi Custom CSS synchronisieren (~/.config/vivaldi-custom-css/material-you.css)
+    try:
+        VIVALDI_CSS_FILE.parent.mkdir(parents=True, exist_ok=True)
+        v_bg_darker = mix_hex(bg_dark, "#000000", 0.25)
+        v_bg_light = mix_hex(bg_dark, focus, 0.14)
+        v_accent_bg = mix_hex(bg_dark, accent, 0.35)
+        v_border = mix_hex(bg_dark, focus, 0.28)
+        css = (
+            "/* Auto-generated by sync-starship-colors.py (KDE Material You) */\n"
+            ":root {\n"
+            f"  --colorBg: {bg_dark} !important;\n"
+            f"  --colorBgAlpha: {bg_dark}e6 !important;\n"
+            f"  --colorBgAlphaHeavy: {bg_dark}f2 !important;\n"
+            f"  --colorBgLight: {v_bg_light} !important;\n"
+            f"  --colorBgLighter: {bg_alt} !important;\n"
+            f"  --colorBgDark: {v_bg_darker} !important;\n"
+            f"  --colorBgDarker: {v_bg_darker} !important;\n"
+            f"  --colorBgIntense: {bg_alt} !important;\n"
+            f"  --colorFg: {bright_text} !important;\n"
+            f"  --colorFgAlpha: {bright_text}cc !important;\n"
+            f"  --colorFgFaded: {fg_light} !important;\n"
+            f"  --colorFgFadedMore: {fill_line} !important;\n"
+            f"  --colorAccentBg: {v_accent_bg} !important;\n"
+            f"  --colorAccentBgDark: {bg_alt} !important;\n"
+            f"  --colorAccentBgDarker: {bg_dark} !important;\n"
+            f"  --colorAccentBgFaded: {v_accent_bg} !important;\n"
+            f"  --colorAccentFg: {bright_text} !important;\n"
+            f"  --colorHighlightBg: {focus} !important;\n"
+            f"  --colorHighlightFg: {bg_dark} !important;\n"
+            f"  --colorBorder: {v_border} !important;\n"
+            f"  --colorBorderSubtle: {v_border} !important;\n"
+            "}\n"
+        )
+        v_tmp = VIVALDI_CSS_FILE.with_suffix(".css.tmp")
+        v_tmp.write_text(css, encoding="utf-8")
+        os.replace(v_tmp, VIVALDI_CSS_FILE)
+    except Exception:
+        pass
+
+
+if __name__ == "__main__":
+    main()
