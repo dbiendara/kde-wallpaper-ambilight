@@ -642,6 +642,19 @@ def main() -> None:
         except Exception:
             pass
 
+    # Govee Schreibtisch-Bars (non-blocking im Hintergrund, nur wenn Toggle aktiv)
+    govee_script = Path("/home/dennis/scripts/sync-govee-bars.py")
+    if govee_script.is_file() and (Path.home() / ".cache/govee-sync-enabled").exists():
+        try:
+            subprocess.Popen(
+                [str(govee_script)],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                start_new_session=True,
+            )
+        except Exception:
+            pass
+
 
 if __name__ == "__main__":
     main()
