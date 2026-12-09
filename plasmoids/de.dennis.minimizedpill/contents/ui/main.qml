@@ -12,8 +12,14 @@ PlasmoidItem {
     preferredRepresentation: fullRepresentation
     Plasmoid.backgroundHints: PlasmaCore.Types.NoBackground
 
+    TaskManager.VirtualDesktopInfo {
+        id: virtualDesktopInfo
+        onCurrentDesktopChanged: root.refreshWindows()
+    }
+
     TaskManager.TasksModel {
         id: tasksModel
+        virtualDesktop: virtualDesktopInfo.currentDesktop
         filterByScreen: false
         filterByVirtualDesktop: true
         filterByActivity: true
