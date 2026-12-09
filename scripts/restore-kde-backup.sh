@@ -28,7 +28,7 @@ pkill -x vicinae 2>/dev/null || true
 
 echo "==> Entferne eventuell neu angelegte Ricing-Configs & Units..."
 rm -rf "$HOME/.config/kde-material-you-colors" "$HOME/.config/vicinae"
-rm -f "$HOME/.config/klassyrc"
+rm -f "$HOME/.config/klassyrc" "$HOME/.config/vivaldi-stable.conf"
 rm -f "$HOME/.config/autostart/kde-material-you-colors.desktop" "$HOME/.config/autostart/vicinae.desktop"
 rm -f "$HOME/.config/systemd/user/kde-material-you-colors.service" \
       "$HOME/.config/systemd/user/wallpaper-sync.service" \

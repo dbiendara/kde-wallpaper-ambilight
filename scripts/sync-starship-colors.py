@@ -10,8 +10,10 @@ import os
 import re
 import shutil
 import socket
+import struct
 import subprocess
 import time
+import urllib.request
 from pathlib import Path
 
 COLORS_FILE = Path.home() / ".local/share/color-schemes/MaterialYouDark.colors"
@@ -244,6 +246,78 @@ def mix_hex(c1: str, c2: str, t: float) -> str:
     g = int(g1 + (g2 - g1) * t)
     b = int(b1 + (b2 - b1) * t)
     return f"#{r:02x}{g:02x}{b:02x}"
+
+
+def push_vivaldi_live_css(css: str) -> None:
+    """Injiziert das aktuelle Material-You-CSS via lokalem CDP-Port (127.0.0.1:9222) live in offene Vivaldi-Fenster."""
+    try:
+        with urllib.request.urlopen("http://127.0.0.1:9222/json/list", timeout=0.4) as resp:
+            targets = json.loads(resp.read().decode("utf-8"))
+    except Exception:
+        return
+
+    expr = (
+        "(function(c){"
+        "var el=document.getElementById('material-you-live');"
+        "if(!el){el=document.createElement('style');el.id='material-you-live';document.head.appendChild(el);}"
+        "el.textContent=c;"
+        f"}})({json.dumps(css)});"
+    )
+    payload = json.dumps({
+        "id": 1,
+        "method": "Runtime.evaluate",
+        "params": {"expression": expr},
+    }).encode("utf-8")
+
+    for t in targets:
+        url = t.get("url", "")
+        ws_url = t.get("webSocketDebuggerUrl", "")
+        if not ws_url or ("window.html" not in url and "vivaldi" not in url):
+            continue
+        try:
+            # Minimaler RFC6455 Client-WebSocket-Handshake & Masked Text Frame (pure stdlib)
+            m = re.match(r"ws://([^:/]+):(\d+)(/.*)", ws_url)
+            if not m:
+                continue
+            host, port, path = m.group(1), int(m.group(2)), m.group(3)
+            with socket.create_connection((host, port), timeout=1.0) as s:
+                key = base64.b64encode(os.urandom(16)).decode("ascii")
+                req = (
+                    f"GET {path} HTTP/1.1\r\n"
+                    f"Host: {host}:{port}\r\n"
+                    "Upgrade: websocket\r\n"
+                    "Connection: Upgrade\r\n"
+                    f"Sec-WebSocket-Key: {key}\r\n"
+                    "Sec-WebSocket-Version: 13\r\n\r\n"
+                )
+                s.sendall(req.encode("ascii"))
+                # HTTP-Upgrade-Header lesen
+                hdr = b""
+                while b"\r\n\r\n" not in hdr:
+                    chunk = s.recv(1024)
+                    if not chunk:
+                        break
+                    hdr += chunk
+                if b"101 " not in hdr:
+                    continue
+                # Masked Text Frame (opcode 0x81) senden
+                mask = os.urandom(4)
+                ln = len(payload)
+                if ln < 126:
+                    frame_hdr = bytes([0x81, 0x80 | ln])
+                elif ln < 65536:
+                    frame_hdr = bytes([0x81, 0x80 | 126]) + struct.pack("!H", ln)
+                else:
+                    frame_hdr = bytes([0x81, 0x80 | 127]) + struct.pack("!Q", ln)
+                masked = bytes(b ^ mask[i & 3] for i, b in enumerate(payload))
+                s.sendall(frame_hdr + mask + masked)
+                s.settimeout(0.3)
+                try:
+                    s.recv(512)
+                except Exception:
+                    pass
+        except Exception:
+            continue
 
 
 def main() -> None:
@@ -522,6 +596,7 @@ def main() -> None:
         v_tmp = VIVALDI_CSS_FILE.with_suffix(".css.tmp")
         v_tmp.write_text(css, encoding="utf-8")
         os.replace(v_tmp, VIVALDI_CSS_FILE)
+        push_vivaldi_live_css(css)
     except Exception:
         pass
 
