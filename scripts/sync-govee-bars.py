@@ -27,6 +27,7 @@ GOVEE_API_URL = "https://openapi.api.govee.com/router/api/v1/device/control"
 
 LEFT_SEGMENTS = [0, 1, 2, 3, 4, 5, 6]
 RIGHT_SEGMENTS = [7, 8, 9, 10, 11, 12, 13, 14]
+ALL_SEGMENTS = LEFT_SEGMENTS + RIGHT_SEGMENTS
 
 TOP_BRIGHTNESS = 100
 SUB_BRIGHTNESS = 60  # 40 % dunkler als oben
@@ -179,45 +180,42 @@ def update_controller(
     base_bri: int,
     left_cfg: tuple[tuple[int, int, int], float],
     right_cfg: tuple[tuple[int, int, int], float],
+    init_mode: bool = False,
 ) -> None:
-    left_rgb, left_fac = left_cfg
-    right_rgb, right_fac = right_cfg
+    left_rgb, _ = left_cfg
+    right_rgb, _ = right_cfg
     try:
-        govee_control(api_key, sku, device, "devices.capabilities.on_off", "powerSwitch", 1)
-        govee_control(api_key, sku, device, "devices.capabilities.range", "brightness", base_bri)
-        govee_control(
-            api_key,
-            sku,
-            device,
-            "devices.capabilities.segment_color_setting",
-            "segmentedColorRgb",
-            {"segment": LEFT_SEGMENTS, "rgb": rgb_to_int(left_rgb)},
-        )
-        govee_control(
-            api_key,
-            sku,
-            device,
-            "devices.capabilities.segment_color_setting",
-            "segmentedColorRgb",
-            {"segment": RIGHT_SEGMENTS, "rgb": rgb_to_int(right_rgb)},
-        )
-        # Falls eine Seite deutlich dunkler ist (z. B. tiefschwarze Wallpaper-Hälfte), per Segment-Helligkeit dimmen
-        if left_fac < 0.95 or right_fac < 0.95:
+        if init_mode:
+            govee_control(api_key, sku, device, "devices.capabilities.on_off", "powerSwitch", 1)
+            govee_control(api_key, sku, device, "devices.capabilities.range", "brightness", base_bri)
+
+        if left_rgb == right_rgb:
+            # Nur 1 einziger Call für beide Hälften!
             govee_control(
                 api_key,
                 sku,
                 device,
                 "devices.capabilities.segment_color_setting",
-                "segmentedBrightness",
-                {"segment": LEFT_SEGMENTS, "brightness": max(15, int(round(100 * left_fac)))},
+                "segmentedColorRgb",
+                {"segment": ALL_SEGMENTS, "rgb": rgb_to_int(left_rgb)},
+            )
+        else:
+            # Maximal 2 Calls (Links + Rechts)
+            govee_control(
+                api_key,
+                sku,
+                device,
+                "devices.capabilities.segment_color_setting",
+                "segmentedColorRgb",
+                {"segment": LEFT_SEGMENTS, "rgb": rgb_to_int(left_rgb)},
             )
             govee_control(
                 api_key,
                 sku,
                 device,
                 "devices.capabilities.segment_color_setting",
-                "segmentedBrightness",
-                {"segment": RIGHT_SEGMENTS, "brightness": max(15, int(round(100 * right_fac)))},
+                "segmentedColorRgb",
+                {"segment": RIGHT_SEGMENTS, "rgb": rgb_to_int(right_rgb)},
             )
     except Exception:
         pass
@@ -236,14 +234,15 @@ def main() -> None:
     if not api_key or not top_dev or not sub_dev:
         return
 
+    init_mode = "--init" in sys.argv
     quads = sample_quadrants()
 
     with ThreadPoolExecutor(max_workers=2) as pool:
         f_top = pool.submit(
-            update_controller, api_key, sku, top_dev, TOP_BRIGHTNESS, quads["top_left"], quads["top_right"]
+            update_controller, api_key, sku, top_dev, TOP_BRIGHTNESS, quads["top_left"], quads["top_right"], init_mode
         )
         f_sub = pool.submit(
-            update_controller, api_key, sku, sub_dev, SUB_BRIGHTNESS, quads["sub_left"], quads["sub_right"]
+            update_controller, api_key, sku, sub_dev, SUB_BRIGHTNESS, quads["sub_left"], quads["sub_right"], init_mode
         )
         f_top.result()
         f_sub.result()

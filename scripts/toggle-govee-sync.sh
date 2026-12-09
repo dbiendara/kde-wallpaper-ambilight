@@ -10,5 +10,5 @@ else
   mkdir -p "$(dirname "$FLAG_FILE")"
   touch "$FLAG_FILE"
   notify-send -a "Govee Sync" -i preferences-desktop-color -t 2200 "Govee Wallpaper-Sync" "Aktiviert (AN) – übernehme aktuelles Wallpaper…" 2>/dev/null || true
-  /home/dennis/scripts/sync-govee-bars.py &
+  /home/dennis/scripts/sync-govee-bars.py --init &
 fi
