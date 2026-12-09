@@ -400,12 +400,15 @@ def main() -> None:
     # Vivaldi Custom CSS synchronisieren (~/.config/vivaldi-custom-css/material-you.css)
     try:
         VIVALDI_CSS_FILE.parent.mkdir(parents=True, exist_ok=True)
-        v_bg_darker = mix_hex(bg_dark, "#000000", 0.30)
-        v_bg_light = mix_hex(bg_dark, focus, 0.16)
-        v_accent_bg = mix_hex(bg_dark, accent, 0.42)
-        v_border = mix_hex(bg_dark, focus, 0.32)
+        # Echte Wallpaper-Primary-Farbe fuer sichtbar farbig getoente Leisten statt Schwarz!
+        p_hex = f"#{extract_wallpaper_led_palette(focus)[0]}"
+        v_bar_bg = mix_hex(bg_dark, p_hex, 0.28)
+        v_field_bg = mix_hex(bg_dark, p_hex, 0.16)
+        v_bg_light = mix_hex(bg_dark, p_hex, 0.36)
+        v_accent_bg = mix_hex(bg_dark, p_hex, 0.52)
+        v_border = mix_hex(bg_dark, focus, 0.48)
 
-        # Aktuelles Wallpaper als kompaktes, sanft geblurtes Base64-JPEG fuer die Vivaldi-Startseite
+        # Aktuelles Wallpaper als strahlendes, sanft geblurtes Base64-JPEG fuer die Vivaldi-Startseite
         startpage_bg_css = ""
         if WALLPAPER_STATE_FILE.exists():
             wp_path = Path(WALLPAPER_STATE_FILE.read_text(encoding="utf-8").strip())
@@ -414,17 +417,17 @@ def main() -> None:
                     from PIL import Image, ImageEnhance, ImageFilter
                     im = Image.open(wp_path).convert("RGB")
                     im.thumbnail((1440, 900), Image.Resampling.LANCZOS)
-                    im = im.filter(ImageFilter.GaussianBlur(radius=4))
-                    im = ImageEnhance.Brightness(im).enhance(0.55)
+                    im = im.filter(ImageFilter.GaussianBlur(radius=3))
+                    im = ImageEnhance.Brightness(im).enhance(0.78)
                     buf = io.BytesIO()
-                    im.save(buf, format="JPEG", quality=78, optimize=True)
+                    im.save(buf, format="JPEG", quality=80, optimize=True)
                     b64 = base64.b64encode(buf.getvalue()).decode("ascii")
                     startpage_bg_css = (
-                        "\n/* Aktuelles Wallpaper als abgedunkelter Glas-Hintergrund auf der Startseite */\n"
+                        "\n/* Aktuelles Wallpaper als sanft geblurter Hintergrund auf der Startseite */\n"
                         "#browser .startpage,\n"
                         "#browser .startpage .startpage-content,\n"
                         "#browser .webpageview.active .startpage {\n"
-                        f"  background-image: linear-gradient(180deg, {bg_dark}99 0%, {v_bg_darker}b8 100%), url('data:image/jpeg;base64,{b64}') !important;\n"
+                        f"  background-image: linear-gradient(180deg, {v_bar_bg}55 0%, {v_bar_bg}80 100%), url('data:image/jpeg;base64,{b64}') !important;\n"
                         "  background-size: cover !important;\n"
                         "  background-position: center center !important;\n"
                         "  background-repeat: no-repeat !important;\n"
@@ -440,22 +443,22 @@ def main() -> None:
             "#browser.theme-dark,\n"
             "#browser.color-behind-tabs-on,\n"
             "#browser.color-behind-tabs-off {\n"
-            f"  --colorBg: {bg_dark} !important;\n"
-            f"  --colorBgAlpha: {bg_dark}e0 !important;\n"
-            f"  --colorBgAlphaHeavy: {bg_dark}f0 !important;\n"
-            f"  --colorBgAlphaBlur: {bg_dark}c8 !important;\n"
+            f"  --colorBg: {v_bar_bg} !important;\n"
+            f"  --colorBgAlpha: {v_bar_bg}e0 !important;\n"
+            f"  --colorBgAlphaHeavy: {v_bar_bg}f0 !important;\n"
+            f"  --colorBgAlphaBlur: {v_bar_bg}c8 !important;\n"
             f"  --colorBgLight: {v_bg_light} !important;\n"
-            f"  --colorBgLighter: {bg_alt} !important;\n"
-            f"  --colorBgDark: {v_bg_darker} !important;\n"
-            f"  --colorBgDarker: {v_bg_darker} !important;\n"
-            f"  --colorBgIntense: {bg_alt} !important;\n"
+            f"  --colorBgLighter: {v_field_bg} !important;\n"
+            f"  --colorBgDark: {v_bar_bg} !important;\n"
+            f"  --colorBgDarker: {v_bar_bg} !important;\n"
+            f"  --colorBgIntense: {v_field_bg} !important;\n"
             f"  --colorFg: {bright_text} !important;\n"
             f"  --colorFgAlpha: {bright_text}cc !important;\n"
             f"  --colorFgFaded: {fg_light} !important;\n"
             f"  --colorFgFadedMore: {fill_line} !important;\n"
             f"  --colorAccentBg: {v_accent_bg} !important;\n"
-            f"  --colorAccentBgDark: {bg_alt} !important;\n"
-            f"  --colorAccentBgDarker: {bg_dark} !important;\n"
+            f"  --colorAccentBgDark: {v_bar_bg} !important;\n"
+            f"  --colorAccentBgDarker: {v_field_bg} !important;\n"
             f"  --colorAccentBgFaded: {v_accent_bg} !important;\n"
             f"  --colorAccentFg: {bright_text} !important;\n"
             f"  --colorHighlightBg: {focus} !important;\n"
@@ -466,21 +469,21 @@ def main() -> None:
             "  --radiusHalf: 6px !important;\n"
             "  --radiusRound: 12px !important;\n"
             "}\n\n"
-            "/* Material-You-Färbung für Tableiste, Adressleiste, Lesezeichen, Seitenleiste & Statusleiste */\n"
+            "/* Farbig getönte Material-You-Leisten statt Schwarz */\n"
             "#browser #header,\n"
             "#browser .tabbar-wrapper,\n"
             "#browser .mainbar,\n"
             "#browser .bookmark-bar,\n"
             "#browser #panels-container,\n"
             "#browser footer {\n"
-            f"  background-color: {v_bg_darker} !important;\n"
+            f"  background-color: {v_bar_bg} !important;\n"
             f"  border-color: {v_border} !important;\n"
             "}\n\n"
             "/* Waybar-Pill-Tabs */\n"
             "#browser .tab-position .tab {\n"
             "  border-radius: 10px !important;\n"
             "  margin: 2px 3px !important;\n"
-            f"  background-color: {bg_alt} !important;\n"
+            f"  background-color: {v_field_bg} !important;\n"
             f"  color: {fg_light} !important;\n"
             f"  border: 1px solid {v_border} !important;\n"
             "}\n"
@@ -494,19 +497,19 @@ def main() -> None:
             "#browser .UrlBar-AddressField,\n"
             "#browser .SearchField {\n"
             "  border-radius: 10px !important;\n"
-            f"  background-color: {bg_alt} !important;\n"
+            f"  background-color: {v_field_bg} !important;\n"
             f"  border: 1.5px solid {v_border} !important;\n"
             f"  color: {bright_text} !important;\n"
             "}\n"
             "#browser .UrlBar-AddressField:focus-within,\n"
             "#browser .SearchField:focus-within {\n"
             f"  border-color: {focus} !important;\n"
-            f"  box-shadow: 0 0 0 2px {focus}44 !important;\n"
+            f"  box-shadow: 0 0 0 2px {focus}55 !important;\n"
             "}\n\n"
             "/* Glas-Kacheln auf der Startseite */\n"
             "#browser .speeddial .dial {\n"
             "  border-radius: 14px !important;\n"
-            f"  background-color: {bg_dark}b0 !important;\n"
+            f"  background-color: {v_bar_bg}a8 !important;\n"
             f"  border: 1px solid {v_border} !important;\n"
             "  backdrop-filter: blur(12px) !important;\n"
             "}\n"
