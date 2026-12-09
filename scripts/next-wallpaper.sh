@@ -50,7 +50,7 @@ for (var i = 0; i < allDesktops.length; i++) {
 if systemctl --user is-active --quiet kde-material-you-colors.service; then
   systemctl --user restart kde-material-you-colors.service
 else
-  /usr/bin/kde-material-you-colors --file "$SELECTED" --dark --klassy-windeco-outline --konsole-blur --konsole-opacity-dark 55 --titlebar-opacity-override --titlebar-opacity-dark 85 --once-after-change >/dev/null 2>&1 || true
+  /usr/bin/kde-material-you-colors --file "$SELECTED" --dark --klassy-windeco-outline --konsole-blur --konsole-opacity-dark 42 --titlebar-opacity-override --titlebar-opacity-dark 85 --once-after-change >/dev/null 2>&1 || true
 fi
 
 echo "Sync-Wallpaper gesetzt: $(basename "$SELECTED")"
