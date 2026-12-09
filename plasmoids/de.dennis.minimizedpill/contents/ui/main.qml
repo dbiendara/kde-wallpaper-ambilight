@@ -15,50 +15,52 @@ PlasmoidItem {
     TaskManager.TasksModel {
         id: tasksModel
         filterByScreen: false
-        filterByVirtualDesktop: false
+        filterByVirtualDesktop: true
         filterByActivity: true
         filterMinimized: false
         groupMode: TaskManager.TasksModel.GroupDisabled
     }
 
-    property var minimizedItems: []
-    readonly property bool hasMinimized: minimizedItems.length > 0
+    property var windowItems: []
+    readonly property bool hasWindows: windowItems.length > 0
 
-    function refreshMinimized() {
+    function refreshWindows() {
         var list = [];
         for (var i = 0; i < tasksModel.count; i++) {
             var idx = tasksModel.index(i, 0);
-            if (tasksModel.data(idx, TaskManager.AbstractTasksModel.IsMinimized)) {
+            if (tasksModel.data(idx, TaskManager.AbstractTasksModel.IsWindow)) {
                 var title = tasksModel.data(idx, Qt.DisplayRole) || tasksModel.data(idx, TaskManager.AbstractTasksModel.AppName) || "Fenster";
                 var icon = tasksModel.data(idx, Qt.DecorationRole) || "window";
-                list.push({ row: i, title: String(title), icon: icon });
+                var isMin = !!tasksModel.data(idx, TaskManager.AbstractTasksModel.IsMinimized);
+                var isAct = !!tasksModel.data(idx, TaskManager.AbstractTasksModel.IsActive);
+                list.push({ row: i, title: String(title), icon: icon, minimized: isMin, active: isAct });
             }
         }
-        root.minimizedItems = list;
+        root.windowItems = list;
     }
 
     Connections {
         target: tasksModel
-        function onDataChanged() { root.refreshMinimized(); }
-        function onRowsInserted() { root.refreshMinimized(); }
-        function onRowsRemoved() { root.refreshMinimized(); }
-        function onModelReset() { root.refreshMinimized(); }
+        function onDataChanged() { root.refreshWindows(); }
+        function onRowsInserted() { root.refreshWindows(); }
+        function onRowsRemoved() { root.refreshWindows(); }
+        function onModelReset() { root.refreshWindows(); }
     }
 
-    Component.onCompleted: refreshMinimized()
+    Component.onCompleted: refreshWindows()
 
-    Plasmoid.status: hasMinimized ? PlasmaCore.Types.ActiveStatus : PlasmaCore.Types.HiddenStatus
-    visible: hasMinimized
+    Plasmoid.status: hasWindows ? PlasmaCore.Types.ActiveStatus : PlasmaCore.Types.HiddenStatus
+    visible: hasWindows
     Layout.fillHeight: true
-    Layout.minimumWidth: hasMinimized ? (iconRow.implicitWidth + 16) : 0
-    Layout.preferredWidth: hasMinimized ? (iconRow.implicitWidth + 16) : 0
-    Layout.maximumWidth: hasMinimized ? 260 : 0
+    Layout.minimumWidth: hasWindows ? (iconRow.implicitWidth + 16) : 0
+    Layout.preferredWidth: hasWindows ? Math.min(iconRow.implicitWidth + 16, 420) : 0
+    Layout.maximumWidth: hasWindows ? 420 : 0
 
     fullRepresentation: Item {
-        visible: root.hasMinimized
+        visible: root.hasWindows
         Layout.fillHeight: true
-        Layout.minimumWidth: root.hasMinimized ? (iconRow.implicitWidth + 16) : 0
-        Layout.preferredWidth: root.hasMinimized ? (iconRow.implicitWidth + 16) : 0
+        Layout.minimumWidth: root.hasWindows ? (iconRow.implicitWidth + 16) : 0
+        Layout.preferredWidth: root.hasWindows ? Math.min(iconRow.implicitWidth + 16, 420) : 0
 
         RowLayout {
             id: iconRow
@@ -66,34 +68,68 @@ PlasmoidItem {
             spacing: 6
 
             Repeater {
-                model: root.minimizedItems
+                model: root.windowItems
 
                 Item {
-                    Layout.preferredWidth: 22
-                    Layout.preferredHeight: 22
+                    Layout.preferredWidth: 24
+                    Layout.preferredHeight: 26
 
                     Kirigami.Icon {
-                        anchors.centerIn: parent
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        anchors.top: parent.top
+                        anchors.topMargin: 2
                         width: 18
                         height: 18
                         source: modelData.icon
-                        opacity: ma.containsMouse ? 1.0 : 0.85
+                        opacity: modelData.minimized ? (ma.containsMouse ? 0.72 : 0.38) : (modelData.active || ma.containsMouse ? 1.0 : 0.85)
+                    }
+
+                    // Aktiv-Indikator (leuchtender Material-You-Akzentstrich unten)
+                    Rectangle {
+                        visible: modelData.active && !modelData.minimized
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        anchors.bottom: parent.bottom
+                        anchors.bottomMargin: 1
+                        width: 12
+                        height: 2.5
+                        radius: 1.5
+                        color: Kirigami.Theme.highlightColor
+                    }
+
+                    // Minimiert-Kennzeichnung: dezenter kleiner "–"-Badge unten rechts
+                    Rectangle {
+                        visible: modelData.minimized
+                        anchors.right: parent.right
+                        anchors.bottom: parent.bottom
+                        anchors.bottomMargin: 2
+                        width: 9
+                        height: 4
+                        radius: 2
+                        color: Kirigami.Theme.textColor
+                        opacity: 0.75
                     }
 
                     MouseArea {
                         id: ma
                         anchors.fill: parent
                         hoverEnabled: true
+                        acceptedButtons: Qt.LeftButton | Qt.MiddleButton
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: {
+                        onClicked: function(mouse) {
                             var idx = tasksModel.index(modelData.row, 0);
-                            tasksModel.requestActivate(idx);
+                            if (mouse.button === Qt.MiddleButton) {
+                                tasksModel.requestClose(idx);
+                            } else if (modelData.active && !modelData.minimized) {
+                                tasksModel.requestToggleMinimized(idx);
+                            } else {
+                                tasksModel.requestActivate(idx);
+                            }
                         }
                     }
 
                     PlasmaComponents.ToolTip {
                         visible: ma.containsMouse
-                        text: "Wiederherstellen: " + modelData.title
+                        text: (modelData.minimized ? "[Minimiert] " : "") + modelData.title + "\n(Mittelklick: Schließen)"
                     }
                 }
             }
