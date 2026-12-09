@@ -1,0 +1,18 @@
+{
+  "KPackageStructure": "Plasma/Applet",
+  "KPlugin": {
+    "Authors": [
+      {
+        "Name": "Dennis"
+      }
+    ],
+    "Category": "Windows and Tasks",
+    "Description": "Zeigt minimierte Fenster als schmale Icon-Pill in der Top-Bar (blendet sich automatisch aus, wenn keins minimiert ist)",
+    "Icon": "window-minimize",
+    "Id": "de.dennis.minimizedpill",
+    "License": "MIT",
+    "Name": "Minimierte Fenster Pill",
+    "Version": "1.0.0"
+  },
+  "X-Plasma-API-Minimum-Version": "6.0"
+}
