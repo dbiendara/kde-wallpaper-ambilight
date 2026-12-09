@@ -76,12 +76,13 @@ def build_spatial_wallpaper_rgb(primary: str, secondary: str, tertiary: str) -> 
             rr, gg, bb = colorsys.hsv_to_rgb(h, s, v)
             return f"{int(rr * 255):02X}{int(gg * 255):02X}{int(bb * 255):02X}"
 
-        # 1. Tastatur (Spalten 0..16) + Maus rechts (Spalten 17..19) auf 20x6 Raster
-        grid_km = im.resize((80, 24), Image.Resampling.BILINEAR).filter(ImageFilter.GaussianBlur(radius=1.2))
-        grid_km = grid_km.resize((20, 6), Image.Resampling.BOX)
+        # 1. Tastatur exakt 17x6 (0..100% des Wallpapers -> Bildmitte = Mitte der TKL-Tastatur!)
+        #    Maus rechts daneben greift den rechten Bildrand (Spalten 15..16, Zeilen 2..4) ab
+        grid_km = im.resize((68, 24), Image.Resampling.BILINEAR).filter(ImageFilter.GaussianBlur(radius=1.2))
+        grid_km = grid_km.resize((17, 6), Image.Resampling.BOX)
         kb_leds = [boost_pixel(grid_km.getpixel((c_idx, r_idx)), min_sat=0.75, min_v=0.35) for r_idx, c_idx in ALU87A_COORDS]
 
-        samples = [(c, r) for c in (17, 18, 19) for r in (2, 3, 4)]
+        samples = [(c, r) for c in (15, 16) for r in (2, 3, 4)]
         mr = sum(grid_km.getpixel((c, r))[0] for c, r in samples) // len(samples)
         mg = sum(grid_km.getpixel((c, r))[1] for c, r in samples) // len(samples)
         mb = sum(grid_km.getpixel((c, r))[2] for c, r in samples) // len(samples)
