@@ -49,25 +49,49 @@ def ha_turn_on(ha_url: str, token: str, entity_id: str | list[str], rgb: list[in
         r.read()
 
 
-def boost_rgb(r: int, g: int, b: int) -> list[int]:
+def dominant_hue(pxs: list[tuple[int, int, int]]) -> float:
+    """Ermittelt den dominanten Farbton (0.0..1.0) aller ausreichend farbigen Pixel."""
+    buckets = [0.0] * 36
+    for r, g, b in pxs:
+        h, s, v = colorsys.rgb_to_hsv(r / 255.0, g / 255.0, b / 255.0)
+        if s >= 0.18 and v >= 0.15:
+            buckets[int(h * 36) % 36] += s * v
+    best = max(range(36), key=lambda i: buckets[i])
+    return (best + 0.5) / 36.0
+
+
+def boost_segment(r: int, g: int, b: int, fallback_hue: float) -> tuple[list[int], float]:
+    """Liefert (rgb_color, brightness_factor 0.25..1.0) mit maximaler Sättigung.
+    Verhindert, dass schwarze/graue Bereiche im Wallpaper als blasses Weiß leuchten.
+    """
     h, s, v = colorsys.rgb_to_hsv(r / 255.0, g / 255.0, b / 255.0)
-    if s > 0.06:
-        s = min(1.0, max(s * 1.55, 0.90))
-    v = max(0.55, min(1.0, v * 1.15))
-    rr, gg, bb = colorsys.hsv_to_rgb(h, s, v)
-    return [int(rr * 255), int(gg * 255), int(bb * 255)]
+    if v < 0.14:
+        # Tiefschwarzer Bereich: satter dominanter Farbton, aber deutlich gedimmt
+        rr, gg, bb = colorsys.hsv_to_rgb(fallback_hue, 1.0, 1.0)
+        return [int(rr * 255), int(gg * 255), int(bb * 255)], 0.28
+    if s < 0.16:
+        # Grauer oder weißer Bereich in einem farbigen Bild: mit Hauptfarbe tönen statt blassem Weiß
+        sat = 0.72 if v > 0.65 else 1.0
+        bri_factor = 0.85 if v > 0.65 else max(0.35, min(0.75, v * 1.1))
+        rr, gg, bb = colorsys.hsv_to_rgb(fallback_hue, sat, 1.0)
+        return [int(rr * 255), int(gg * 255), int(bb * 255)], bri_factor
+
+    # Farbiger Bereich: volle 100 % Sättigung für kräftige Wandfarben
+    rr, gg, bb = colorsys.hsv_to_rgb(h, 1.0, 1.0)
+    bri_factor = max(0.55, min(1.0, 0.45 + v * 0.65))
+    return [int(rr * 255), int(gg * 255), int(bb * 255)], bri_factor
 
 
-def sample_wallpaper_bars() -> tuple[list[list[int]], list[list[int]]]:
-    """Liefert (top_15_rgbs, sub_15_rgbs) jeweils in Reihenfolge LINKS -> RECHTS.
+def sample_wallpaper_bars() -> tuple[list[tuple[list[int], float]], list[tuple[list[int], float]]]:
+    """Liefert (top_15, sub_15) mit je (rgb, brightness_factor) in Reihenfolge LINKS -> RECHTS.
     Bei S/W-Wallpapern greift automatisch das Orange/Bernstein-Gold/Glut-Rot-Fallback.
     """
     orange_top = [
-        [255, 102, 0] if i % 3 == 0 else ([255, 145, 0] if i % 3 == 1 else [255, 65, 0])
+        ([255, 102, 0] if i % 3 == 0 else ([255, 145, 0] if i % 3 == 1 else [255, 55, 0]), 1.0)
         for i in range(15)
     ]
     orange_sub = [
-        [255, 70, 0] if i % 2 == 0 else [255, 110, 0]
+        ([255, 65, 0] if i % 2 == 0 else [255, 110, 0], 1.0)
         for i in range(15)
     ]
 
@@ -88,13 +112,15 @@ def sample_wallpaper_bars() -> tuple[list[list[int]], list[list[int]]]:
         if colored < len(pxs) * 0.04:
             return orange_top, orange_sub
 
-        # 15 Spalten x 4 Zeilen weichgezeichnet (Zeile 0 = oberer Rand, Zeile 3 = unterer Rand)
-        grid = im.resize((60, 16), Image.Resampling.BILINEAR).filter(ImageFilter.GaussianBlur(radius=1.8))
+        dom_hue = dominant_hue(pxs)
+
+        # 15 Spalten x 4 Zeilen leicht weichgezeichnet (Zeile 0 = oberer Rand, Zeile 3 = unterer Rand)
+        grid = im.resize((60, 16), Image.Resampling.BILINEAR).filter(ImageFilter.GaussianBlur(radius=1.0))
         grid = grid.resize((15, 4), Image.Resampling.BOX)
 
-        top_rgbs = [boost_rgb(*grid.getpixel((x, 0))) for x in range(15)]
-        sub_rgbs = [boost_rgb(*grid.getpixel((x, 3))) for x in range(15)]
-        return top_rgbs, sub_rgbs
+        top_segs = [boost_segment(*grid.getpixel((x, 0)), dom_hue) for x in range(15)]
+        sub_segs = [boost_segment(*grid.getpixel((x, 3)), dom_hue) for x in range(15)]
+        return top_segs, sub_segs
     except Exception:
         return orange_top, orange_sub
 
@@ -106,7 +132,7 @@ def main() -> None:
     if not ha_url or not token:
         return
 
-    top_rgbs, sub_rgbs = sample_wallpaper_bars()
+    top_segs, sub_segs = sample_wallpaper_bars()
 
     # Hauptlichter zuerst auf Zielhelligkeit einschalten
     try:
@@ -118,10 +144,14 @@ def main() -> None:
 
     # Alle 15 Segmente oben & unten sauber mit kurzer Pause senden (govee2mqtt-freundlich)
     for pos_idx, seg_num in enumerate(GOVEE_ORDER_L_TO_R):
+        top_rgb, top_fac = top_segs[pos_idx]
+        sub_rgb, sub_fac = sub_segs[pos_idx]
+        top_bri = max(12, min(100, int(round(TOP_BRIGHTNESS * top_fac))))
+        sub_bri = max(8, min(100, int(round(SUB_BRIGHTNESS * sub_fac))))
         try:
-            ha_turn_on(ha_url, token, f"light.schreibtisch_bars_segment_{seg_num:03d}", top_rgbs[pos_idx], TOP_BRIGHTNESS)
+            ha_turn_on(ha_url, token, f"light.schreibtisch_bars_segment_{seg_num:03d}", top_rgb, top_bri)
             time.sleep(0.08)
-            ha_turn_on(ha_url, token, f"light.schreibtisch_subbars_segment_{seg_num:03d}", sub_rgbs[pos_idx], SUB_BRIGHTNESS)
+            ha_turn_on(ha_url, token, f"light.schreibtisch_subbars_segment_{seg_num:03d}", sub_rgb, sub_bri)
             time.sleep(0.08)
         except Exception:
             continue
