@@ -122,31 +122,18 @@ def build_spatial_wallpaper_rgb(primary: str, secondary: str, tertiary: str) -> 
         ram0_leds = ",".join(sample_case(0.45 + i * 0.055, 0.64) for i in range(8))
 
         # Corsair Lighting Node Pro (120 LEDs):
-        # Exakt verifiziert: 2x ARCTIC P12 PWM PST A-RGB (Freezer 36) auf Header 1:
-        # - LED 0..11:  Unterer ARGB-Lüfter (untere Bildschirmmitte, weicher Ring um x=0.50, y=0.72)
-        # - LED 12..23: Oberer ARGB-Lüfter  (obere Bildschirmmitte, weicher Ring um x=0.50, y=0.28)
-        import math
-        lower_fan = [
-            sample_case(
-                0.50 + 0.14 * math.cos(2 * math.pi * i / 12),
-                0.72 + 0.10 * math.sin(2 * math.pi * i / 12),
-                min_sat=1.0,
-                min_v=0.70,
-            )
-            for i in range(12)
-        ]
-        upper_fan = [
-            sample_case(
-                0.50 + 0.14 * math.cos(2 * math.pi * i / 12),
-                0.28 + 0.10 * math.sin(2 * math.pi * i / 12),
-                min_sat=1.0,
-                min_v=0.75,
-            )
-            for i in range(12)
-        ]
+        # Exakt verifiziert: 2x ARCTIC P12 PWM PST A-RGB (Freezer 36 White) auf Header 1:
+        # Da weiße Lüfterblätter starke Farbmischungen zu Weiß verwaschen, nutzen wir exakt
+        # 2 satte Hälften pro Lüfter (0..5 / 12..17 = links zur GPU, 6..11 / 18..23 = rechts):
+        lower_left  = sample_case(0.32, 0.72, min_sat=1.0, min_v=0.72)
+        lower_right = sample_case(0.68, 0.72, min_sat=1.0, min_v=0.72)
+        upper_left  = sample_case(0.32, 0.28, min_sat=1.0, min_v=0.78)
+        upper_right = sample_case(0.68, 0.28, min_sat=1.0, min_v=0.78)
         corsair_leds = (
-            lower_fan
-            + upper_fan
+            [lower_left] * 6
+            + [lower_right] * 6
+            + [upper_left] * 6
+            + [upper_right] * 6
             + [sample_case(0.50, 0.50, min_sat=1.0, min_v=0.65)] * 96
         )
 
