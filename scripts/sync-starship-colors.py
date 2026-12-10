@@ -12,6 +12,7 @@ import shutil
 import socket
 import struct
 import subprocess
+import sys
 import time
 import urllib.request
 from pathlib import Path
@@ -321,6 +322,77 @@ def push_vivaldi_live_css(css: str) -> None:
             continue
 
 
+def sync_openrgb(focus: str, wait_for_boot: bool = False) -> bool:
+    """Wendet das Spatial-Wallpaper-Ambilight auf alle OpenRGB-Geräte an.
+    Bei wait_for_boot=True wird bis zu 45s gewartet, bis Port 6742 offen ist UND
+    mindestens 5 Geräte erkannt wurden (+ 2,5s Puffer nach Boot-Detection).
+    Liefert True bei Erfolg, False wenn OpenRGB noch nicht bereit ist.
+    """
+    if not shutil.which("openrgb"):
+        return True
+    try:
+        max_attempts = 45 if wait_for_boot else 1
+        waited = False
+        devices: list[tuple[str, str]] = []
+
+        for attempt in range(max_attempts):
+            try:
+                with socket.create_connection(("127.0.0.1", 6742), timeout=0.5):
+                    pass
+                list_res = subprocess.run(
+                    ["openrgb", "--client", "127.0.0.1:6742", "--list-devices"],
+                    capture_output=True,
+                    text=True,
+                    timeout=8,
+                )
+                found: list[tuple[str, str]] = []
+                for line in list_res.stdout.splitlines():
+                    m = re.match(r"^(\d+):\s+(.+)$", line.strip())
+                    if m:
+                        found.append((m.group(1), m.group(2).lower()))
+                if len(found) >= 5:
+                    devices = found
+                    break
+            except Exception:
+                pass
+            if attempt + 1 < max_attempts:
+                waited = True
+                time.sleep(1.0)
+
+        if not devices:
+            return False
+
+        # Nach dem Boot kurz warten, damit OpenRGB seine eigene Initialisierung abschließt
+        if waited:
+            time.sleep(2.5)
+
+        primary, secondary, tertiary = extract_wallpaper_led_palette(focus)
+        rgb_map = build_spatial_wallpaper_rgb(primary, secondary, tertiary)
+
+        cmd = ["openrgb", "--client", "127.0.0.1:6742"]
+        dram_seen = 0
+        for dev_id, dev_name in devices:
+            if "alu87" in dev_name or "keyboard" in dev_name or "dark project" in dev_name:
+                col = rgb_map["keyboard"]
+            elif "corsair" in dev_name or "lighting node" in dev_name:
+                col = rgb_map["corsair"]
+            elif "g502" in dev_name or "mouse" in dev_name:
+                col = rgb_map["mouse"]
+            elif "dram" in dev_name or "ene" in dev_name:
+                col = rgb_map["ram0"] if (dram_seen % 2 == 0) else rgb_map["ram1"]
+                dram_seen += 1
+            elif "asus" in dev_name or "prime" in dev_name:
+                col = rgb_map["board"]
+            else:
+                col = primary
+            cmd.extend(["-d", dev_id, "-c", col])
+
+        subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
+        return True
+    except Exception:
+        return False
+
+
 def main() -> None:
     if not COLORS_FILE.exists() or not STARSHIP_FILE.exists():
         return
@@ -418,58 +490,20 @@ def main() -> None:
         except Exception:
             pass
 
-    # OpenRGB: 5 harmonische Material-You-Farben dynamisch nach Gerätename auf die 5 Gerätegruppen verteilen
-    if shutil.which("openrgb"):
+    # Spezieller Boot-Retry-Modus: nur auf OpenRGB + alle Geräte warten und einfärben
+    if "--openrgb-only" in sys.argv:
+        sync_openrgb(focus, wait_for_boot=True)
+        return
+
+    # OpenRGB: sofort anwenden, oder beim Boot detached im Hintergrund warten bis alle Geräte da sind
+    if shutil.which("openrgb") and not sync_openrgb(focus, wait_for_boot=False):
         try:
-            # Beim Booten kurz auf OpenRGB-Server (Port 6742) warten (im laufenden Betrieb 0 ms)
-            server_ready = False
-            for _ in range(15):
-                try:
-                    with socket.create_connection(("127.0.0.1", 6742), timeout=0.5):
-                        server_ready = True
-                        break
-                except OSError:
-                    time.sleep(1.0)
-            if not server_ready:
-                raise RuntimeError("OpenRGB server not reachable")
-
-            primary, secondary, tertiary = extract_wallpaper_led_palette(focus)
-
-            # Spatial Wallpaper-Ambilight für Tastatur, Maus & komplettes Thermaltake-Gehäuse!
-            rgb_map = build_spatial_wallpaper_rgb(primary, secondary, tertiary)
-
-            list_res = subprocess.run(
-                ["openrgb", "--client", "127.0.0.1:6742", "--list-devices"],
-                capture_output=True,
-                text=True,
-                timeout=3,
+            subprocess.Popen(
+                [sys.executable, str(Path(__file__).resolve()), "--openrgb-only"],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                start_new_session=True,
             )
-            cmd = ["openrgb", "--client", "127.0.0.1:6742"]
-            matched = False
-            dram_seen = 0
-            for line in list_res.stdout.splitlines():
-                m = re.match(r"^(\d+):\s+(.+)$", line.strip())
-                if not m:
-                    continue
-                dev_id, dev_name = m.group(1), m.group(2).lower()
-                if "alu87" in dev_name or "keyboard" in dev_name or "dark project" in dev_name:
-                    col = rgb_map["keyboard"]
-                elif "corsair" in dev_name or "lighting node" in dev_name:
-                    col = rgb_map["corsair"]
-                elif "g502" in dev_name or "mouse" in dev_name:
-                    col = rgb_map["mouse"]
-                elif "dram" in dev_name or "ene" in dev_name:
-                    col = rgb_map["ram0"] if (dram_seen % 2 == 0) else rgb_map["ram1"]
-                    dram_seen += 1
-                elif "asus" in dev_name or "prime" in dev_name:
-                    col = rgb_map["board"]
-                else:
-                    col = primary
-                cmd.extend(["-d", dev_id, "-c", col])
-                matched = True
-
-            if matched:
-                subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=4)
         except Exception:
             pass
 
