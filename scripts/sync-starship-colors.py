@@ -73,6 +73,7 @@ def build_spatial_wallpaper_rgb(primary: str, secondary: str, tertiary: str) -> 
             min_sat: float = 0.80,
             min_v: float = 0.40,
             led_gamma: float = 1.0,
+            brightness_scale: float = 1.0,
         ) -> str:
             r, g, b = px
             h, s, v = colorsys.rgb_to_hsv(r / 255.0, g / 255.0, b / 255.0)
@@ -89,7 +90,7 @@ def build_spatial_wallpaper_rgb(primary: str, secondary: str, tertiary: str) -> 
 
             if s > 0.08:
                 s = min(1.0, max(s * 1.55, min_sat))
-            v = max(min_v, min(1.0, v * 1.15))
+            v = max(min_v, min(1.0, v * 1.15)) * brightness_scale
             rr, gg, bb = colorsys.hsv_to_rgb(h, s, v)
 
             # Physikalische LED-Gamma-Korrektur (drückt blasse Mischkanäle weg:
@@ -121,7 +122,13 @@ def build_spatial_wallpaper_rgb(primary: str, secondary: str, tertiary: str) -> 
         def sample_case(xf: float, yf: float, min_sat: float = 1.0, min_v: float = 0.60) -> str:
             cx = max(0, min(19, int(xf * 19.99)))
             cy = max(0, min(19, int(yf * 19.99)))
-            return boost_pixel(case_img.getpixel((cx, cy)), min_sat=min_sat, min_v=min_v, led_gamma=1.85)
+            return boost_pixel(
+                case_img.getpixel((cx, cy)),
+                min_sat=min_sat,
+                min_v=min_v,
+                led_gamma=1.85,
+                brightness_scale=0.80,
+            )
 
         # ASUS PRIME X470-PRO (8 LEDs):
         # 0-1: Back I/O (oben rechts), 2-5: Center (Mitte), 6: RGB Header 1 (links hinter GPU), 7: RGB Header 2 (obere Lüfter)
