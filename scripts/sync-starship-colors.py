@@ -71,7 +71,18 @@ def build_spatial_wallpaper_rgb(primary: str, secondary: str, tertiary: str) -> 
         def boost_pixel(px: tuple[int, int, int], min_sat: float = 0.80, min_v: float = 0.40) -> str:
             r, g, b = px
             h, s, v = colorsys.rgb_to_hsv(r / 255.0, g / 255.0, b / 255.0)
-            if s > 0.06:
+            orig_s, orig_v = s, v
+
+            # LED-Kalibrierung gegen Pink-Stich bei roten/orangen Wallpapern:
+            # Auf ARGB-LEDs wirkt schon wenig Blau im Rot (335..360°) sofort knallpink,
+            # und dunkle rote Felsen-/Haut-Schatten (310..335°) dürfen nicht zu Neon-Pink geboostet werden.
+            if h >= 0.93:
+                h = 0.0  # reines, sattes Rot (B=0) statt Pink-Stich
+            elif h >= 0.86 and (orig_v < 0.55 or orig_s < 0.65):
+                # Dunkler/entsättigter rot-violetter Schatten -> warmes Tiefrot statt Neon-Pink
+                h = 0.012
+
+            if s > 0.08:
                 s = min(1.0, max(s * 1.55, min_sat))
             v = max(min_v, min(1.0, v * 1.15))
             rr, gg, bb = colorsys.hsv_to_rgb(h, s, v)
