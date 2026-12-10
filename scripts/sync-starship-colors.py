@@ -122,13 +122,32 @@ def build_spatial_wallpaper_rgb(primary: str, secondary: str, tertiary: str) -> 
         ram0_leds = ",".join(sample_case(0.45 + i * 0.055, 0.64) for i in range(8))
 
         # Corsair Lighting Node Pro (120 LEDs):
-        # 0..7: Boden-Strip (unten links->rechts), 8..15: unten-rechts, 16..23: über CPU-Kühler, 24..31: oben-rechts
+        # Exakt verifiziert: 2x ARCTIC P12 PWM PST A-RGB (Freezer 36) auf Header 1:
+        # - LED 0..11:  Unterer ARGB-Lüfter (untere Bildschirmmitte, weicher Ring um x=0.50, y=0.72)
+        # - LED 12..23: Oberer ARGB-Lüfter  (obere Bildschirmmitte, weicher Ring um x=0.50, y=0.28)
+        import math
+        lower_fan = [
+            sample_case(
+                0.50 + 0.14 * math.cos(2 * math.pi * i / 12),
+                0.72 + 0.10 * math.sin(2 * math.pi * i / 12),
+                min_sat=1.0,
+                min_v=0.70,
+            )
+            for i in range(12)
+        ]
+        upper_fan = [
+            sample_case(
+                0.50 + 0.14 * math.cos(2 * math.pi * i / 12),
+                0.28 + 0.10 * math.sin(2 * math.pi * i / 12),
+                min_sat=1.0,
+                min_v=0.75,
+            )
+            for i in range(12)
+        ]
         corsair_leds = (
-            [sample_case(0.35 + i * 0.07, 0.90, min_sat=1.0, min_v=0.65) for i in range(8)]
-            + [sample_case(0.75, 0.78 - i * 0.04, min_sat=1.0, min_v=0.65) for i in range(8)]
-            + [sample_case(0.55 + i * 0.04, 0.32, min_sat=1.0, min_v=0.65) for i in range(8)]
-            + [sample_case(0.85, 0.25, min_sat=1.0, min_v=0.65) for _ in range(8)]
-            + [sample_case(0.50, 0.50, min_sat=1.0, min_v=0.60)] * 88
+            lower_fan
+            + upper_fan
+            + [sample_case(0.50, 0.50, min_sat=1.0, min_v=0.65)] * 96
         )
 
         return {
