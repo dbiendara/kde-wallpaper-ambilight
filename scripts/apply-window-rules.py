@@ -27,7 +27,7 @@ def list_open_windows() -> None:
     js = (
         "for (const w of workspace.windowList()) {\n"
         "  if (w.normalWindow || w.dialog) {\n"
-        f'    console.info("{marker}|" + (w.resourceClass || "") + "|" + (w.caption || ""));\n'
+        f'    print("{marker}|" + (w.resourceClass || "") + "|" + (w.resourceName || "") + "|" + (w.caption || ""));\n'
         "  }\n"
         "}\n"
     )
@@ -54,20 +54,20 @@ def list_open_windows() -> None:
             stderr=subprocess.DEVNULL,
         )
         j = subprocess.run(
-            ["journalctl", "--user", "-n", "80", "--no-pager", "-o", "cat"],
+            ["journalctl", "--user", "-u", "plasma-kwin_wayland.service", "-n", "120", "--no-pager", "-o", "cat"],
             capture_output=True,
             text=True,
         )
         rows = []
         for line in j.stdout.splitlines():
             if f"{marker}|" in line:
-                parts = line.split(f"{marker}|", 1)[1].split("|", 1)
-                if len(parts) == 2:
-                    rows.append((parts[0].strip(), parts[1].strip()))
-        print(f"{'WMCLASS':<36} | TITEL")
-        print("-" * 80)
-        for cls, title in rows:
-            print(f"{cls:<36} | {title}")
+                parts = line.split(f"{marker}|", 1)[1].split("|", 2)
+                if len(parts) == 3:
+                    rows.append((parts[0].strip(), parts[1].strip(), parts[2].strip()))
+        print(f"{'WMCLASS':<32} | {'NAME':<22} | TITEL")
+        print("-" * 92)
+        for cls, name, title in rows:
+            print(f"{cls:<32} | {name:<22} | {title}")
     finally:
         Path(js_path).unlink(missing_ok=True)
 
@@ -149,8 +149,21 @@ def main() -> None:
     # 2. Eigene Blickdicht-Regeln in kwinrulesrc aktualisieren
     update_user_opaque_rules(o_classes, o_titles)
 
-    # 3. KWin live neu laden (ohne Krohnkite zu entladen)
+    # 3. KWin neu laden UND Krohnkite sauber neu starten (Krohnkite liest floatingClass nur beim Start)
     subprocess.run(["qdbus6", "org.kde.KWin", "/KWin", "reconfigure"], check=False)
+    subprocess.run(
+        ["qdbus6", "org.kde.KWin", "/Scripting", "unloadScript", "krohnkite"],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        check=False,
+    )
+    time.sleep(0.2)
+    subprocess.run(
+        ["qdbus6", "org.kde.KWin", "/Scripting", "start"],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        check=False,
+    )
 
     print(
         f"Fensterregeln übernommen: {len(f_classes)} Floating-Apps, {len(f_titles)} Floating-Titel, "
