@@ -73,6 +73,34 @@ def notify(title: str, body: str) -> None:
     )
 
 
+def clear_keep_above_active() -> None:
+    """Setzt keepAbove am aktiven Fenster explizit zurück, nachdem die KWin-Regel entfernt wurde."""
+    marker = f"WINUNPIN_{int(time.time() * 1000)}"
+    js = "const w = workspace.activeWindow;\nif (w) { w.keepAbove = false; }\n"
+    with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False, encoding="utf-8") as tf:
+        tf.write(js)
+        js_path = tf.name
+    try:
+        res = subprocess.run(
+            ["qdbus6", "org.kde.KWin", "/Scripting", "loadScript", js_path, marker],
+            capture_output=True, text=True, check=True,
+        )
+        script_id = res.stdout.strip()
+        subprocess.run(
+            ["qdbus6", "org.kde.KWin", f"/Scripting/Script{script_id}", "run"],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )
+        time.sleep(0.1)
+        subprocess.run(
+            ["qdbus6", "org.kde.KWin", "/Scripting", "unloadScript", marker],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )
+    except Exception:
+        pass
+    finally:
+        Path(js_path).unlink(missing_ok=True)
+
+
 def main() -> None:
     wmclass, caption = get_active_window()
     if not wmclass and not caption:
@@ -92,32 +120,38 @@ def main() -> None:
 
     order = [x.strip() for x in cfg.get("General", "Order", fallback="").split(",") if x.strip()]
 
+    removed = False
     if rule_id in order or cfg.has_section(rule_id):
-        # Ausnahme entfernen -> Fenster wird wieder normal transparent wenn inaktiv
+        # Ausnahme entfernen -> Fenster wird wieder normal transparent & abgedunkelt wenn inaktiv
         order = [x for x in order if x != rule_id]
         cfg.remove_section(rule_id)
-        action_msg = f"Wieder transparent wenn inaktiv:\n{short_title}"
+        removed = True
+        action_msg = f"Wieder transparent & gedimmt:\n{short_title}"
     else:
-        # Ausnahme hinzufügen -> NUR dieses eine Fenster bleibt 100% blickdicht
+        # Ausnahme hinzufügen -> NUR dieses eine Fenster bleibt 100 % blickdicht & hell (DimKeepAbove=false)
         order.insert(0, rule_id)
         cfg.add_section(rule_id)
-        cfg.set(rule_id, "Description", f"Blickdicht fixiert: {short_title}")
+        cfg.set(rule_id, "Description", f"Blickdicht & hell fixiert: {short_title}")
         cfg.set(rule_id, "opacityinactive", "100")
         cfg.set(rule_id, "opacityinactiverule", "2")
+        cfg.set(rule_id, "above", "true")
+        cfg.set(rule_id, "aboverule", "2")
         if wmclass:
             cfg.set(rule_id, "wmclass", wmclass)
             cfg.set(rule_id, "wmclassmatch", "1")
         if caption:
             cfg.set(rule_id, "title", caption)
             cfg.set(rule_id, "titlematch", "1")
-        action_msg = f"100 % blickdicht fixiert:\n{short_title}"
+        action_msg = f"100 % hell & blickdicht fixiert:\n{short_title}"
 
     cfg.set("General", "Order", ",".join(order))
     with RULES_FILE.open("w", encoding="utf-8") as f:
         cfg.write(f, space_around_delimiters=False)
 
     subprocess.run(["qdbus6", "org.kde.KWin", "/KWin", "reconfigure"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    notify("Fenster-Transparenz", action_msg)
+    if removed:
+        clear_keep_above_active()
+    notify("Fenster-Fokus", action_msg)
 
 
 if __name__ == "__main__":
