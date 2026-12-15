@@ -67,6 +67,11 @@ def get_active_window() -> tuple[str, str]:
 
 
 def notify(title: str, body: str) -> None:
+    glass = Path("/home/dennis/scripts/glass-osd.sh")
+    if glass.is_file():
+        icon = "◉" if ("100" in title or "Blickdicht" in title or "Pin" in title) else "◎"
+        subprocess.run([str(glass), icon, title, body], stderr=subprocess.DEVNULL)
+        return
     subprocess.run(
         ["notify-send", "-a", "KWin", "-i", "preferences-desktop-effects", "-t", "2000", title, body],
         stderr=subprocess.DEVNULL,

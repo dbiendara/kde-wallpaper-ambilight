@@ -1,0 +1,1761 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>OpenRGB &amp; Govee Farbkalibrator</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #111318;
+      --surface: #191d24;
+      --surface-2: #222731;
+      --surface-3: #2b313e;
+      --border: #3a4252;
+      --border-strong: #56627a;
+      --text: #f2f5fa;
+      --text-muted: #aeb7c7;
+      --accent: #6ea8fe;
+      --accent-strong: #93c0ff;
+      --success: #4ade80;
+      --warning: #fbbf24;
+      --danger: #f87171;
+      --slider-r: #ff5c5c;
+      --slider-g: #4ade80;
+      --slider-b: #60a5fa;
+      --radius: 12px;
+      --radius-sm: 8px;
+      font-family: Inter, "Segoe UI", system-ui, -apple-system, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      accent-color: var(--accent);
+    }
+
+    /* Top Header */
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 18px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 30;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-dot {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: conic-gradient(#ff5c5c, #fbbf24, #4ade80, #60a5fa, #c084fc, #ff5c5c);
+      box-shadow: 0 0 12px color-mix(in oklab, var(--accent) 55%, transparent);
+      forced-color-adjust: none;
+    }
+
+    .brand h1 {
+      margin: 0;
+      font-size: 1.05rem;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+    }
+
+    .status-pill.ok {
+      border-color: color-mix(in oklab, var(--success) 65%, var(--border));
+      color: var(--success);
+    }
+
+    .status-pill.warn {
+      border-color: color-mix(in oklab, var(--warning) 75%, var(--border));
+      color: var(--warning);
+    }
+
+    .status-pill.err {
+      border-color: color-mix(in oklab, var(--danger) 75%, var(--border));
+      color: var(--danger);
+    }
+
+    .topbar-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    button, select {
+      font: inherit;
+      color: var(--text);
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 7px 12px;
+      cursor: pointer;
+      transition: background 0.12s ease, border-color 0.12s ease, transform 0.08s ease;
+    }
+
+    button:hover, select:hover {
+      background: var(--surface-3);
+      border-color: var(--border-strong);
+    }
+
+    button:focus-visible, select:focus-visible, input:focus-visible {
+      outline: 2px solid var(--accent-strong);
+      outline-offset: 2px;
+    }
+
+    button.primary {
+      background: color-mix(in oklab, var(--accent) 28%, var(--surface-2));
+      border-color: var(--accent);
+      font-weight: 600;
+    }
+
+    button.primary:hover {
+      background: color-mix(in oklab, var(--accent) 42%, var(--surface-2));
+    }
+
+    button.active {
+      background: color-mix(in oklab, var(--accent) 32%, var(--surface-2));
+      border-color: var(--accent-strong);
+      color: #fff;
+    }
+
+    button.danger {
+      border-color: color-mix(in oklab, var(--danger) 55%, var(--border));
+      color: #fecaca;
+    }
+
+    button.sm {
+      padding: 4px 8px;
+      font-size: 0.8rem;
+    }
+
+    /* Main 3-column Workspace */
+    .workspace {
+      display: grid;
+      grid-template-columns: 310px minmax(420px, 1fr) 390px;
+      gap: 14px;
+      padding: 14px;
+      flex: 1;
+      min-height: 0;
+    }
+
+    @media (max-width: 1280px) {
+      .workspace {
+        grid-template-columns: 280px 1fr;
+      }
+      .controls-col {
+        grid-column: 1 / -1;
+      }
+    }
+
+    @media (max-width: 820px) {
+      .workspace {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    .panel-header {
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: color-mix(in oklab, var(--surface-2) 60%, var(--surface));
+    }
+
+    .panel-header h2 {
+      margin: 0;
+      font-size: 0.92rem;
+      font-weight: 700;
+    }
+
+    .panel-body {
+      padding: 12px 14px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      flex: 1;
+    }
+
+    /* Output List (Left Column) */
+    .group-title {
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-muted);
+      margin: 6px 0 2px;
+    }
+
+    .output-card {
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      border-radius: var(--radius-sm);
+      padding: 9px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      cursor: pointer;
+      transition: border-color 0.12s ease, background 0.12s ease;
+    }
+
+    .output-card:hover {
+      border-color: var(--border-strong);
+    }
+
+    .output-card.selected {
+      border-color: var(--accent-strong);
+      background: color-mix(in oklab, var(--accent) 14%, var(--surface-2));
+      box-shadow: inset 3px 0 0 0 var(--accent-strong);
+    }
+
+    .output-card.disabled {
+      opacity: 0.55;
+    }
+
+    .output-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .output-name {
+      font-size: 0.87rem;
+      font-weight: 650;
+      line-height: 1.25;
+    }
+
+    .output-hw {
+      font-size: 0.72rem;
+      color: var(--text-muted);
+    }
+
+    .output-actions {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      flex-shrink: 0;
+    }
+
+    .preview-pair {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+
+    .preview-strip {
+      height: 14px;
+      border-radius: 5px;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      display: flex;
+      overflow: hidden;
+      forced-color-adjust: none;
+    }
+
+    .preview-strip span {
+      flex: 1;
+      height: 100%;
+    }
+
+    .preview-labels {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.68rem;
+      color: var(--text-muted);
+    }
+
+    /* Center Stage */
+    .mode-tabs {
+      display: flex;
+      gap: 6px;
+    }
+
+    .stage-swatch-hero {
+      border-radius: var(--radius);
+      border: 2px solid var(--border-strong);
+      min-height: 250px;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 18px;
+      position: relative;
+      forced-color-adjust: none;
+      transition: background-color 0.08s linear;
+    }
+
+    .stage-swatch-hero.fullscreen-like {
+      position: fixed;
+      inset: 14px;
+      z-index: 100;
+      min-height: calc(100vh - 28px);
+    }
+
+    .hero-badge {
+      align-self: flex-start;
+      background: rgba(17, 19, 24, 0.82);
+      color: #fff;
+      padding: 8px 12px;
+      border-radius: var(--radius-sm);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      backdrop-filter: blur(8px);
+      font-size: 0.84rem;
+      max-width: 520px;
+    }
+
+    .hero-badge strong {
+      display: block;
+      font-size: 0.96rem;
+      margin-bottom: 2px;
+    }
+
+    .hero-io {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: rgba(17, 19, 24, 0.84);
+      color: #fff;
+      padding: 10px 14px;
+      border-radius: var(--radius-sm);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      backdrop-filter: blur(8px);
+      font-size: 0.82rem;
+    }
+
+    .io-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-family: "JetBrains Mono", ui-monospace, monospace;
+    }
+
+    .io-dot {
+      width: 18px;
+      height: 18px;
+      border-radius: 4px;
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      forced-color-adjust: none;
+    }
+
+    .swatch-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(126px, 1fr));
+      gap: 8px;
+    }
+
+    .swatch-btn {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 9px;
+      text-align: left;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+    }
+
+    .swatch-btn.active {
+      border-color: var(--accent-strong);
+      background: color-mix(in oklab, var(--accent) 18%, var(--surface-2));
+    }
+
+    .swatch-chip {
+      width: 22px;
+      height: 22px;
+      border-radius: 6px;
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      flex-shrink: 0;
+      forced-color-adjust: none;
+    }
+
+    .swatch-meta {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+
+    .swatch-meta span:first-child {
+      font-size: 0.8rem;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .swatch-meta span:last-child {
+      font-size: 0.68rem;
+      color: var(--text-muted);
+    }
+
+    .custom-color-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+    }
+
+    .custom-color-row input[type="color"] {
+      width: 44px;
+      height: 32px;
+      padding: 2px;
+      border: 1px solid var(--border-strong);
+      border-radius: 6px;
+      background: var(--surface-3);
+      cursor: pointer;
+    }
+
+    /* Wallpaper Interactive Stage */
+    .wp-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .wp-toolbar select {
+      flex: 1;
+      min-width: 200px;
+      max-width: 100%;
+    }
+
+    .wp-stage-wrap {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      background: #0b0d11;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      overflow: hidden;
+      user-select: none;
+      forced-color-adjust: none;
+    }
+
+    .wp-stage-wrap img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+      pointer-events: none;
+    }
+
+    .zone-box {
+      position: absolute;
+      border: 2px dashed rgba(255, 255, 255, 0.58);
+      background: rgba(0, 0, 0, 0.14);
+      border-radius: 6px;
+      cursor: grab;
+      transition: border-color 0.1s ease, background 0.1s ease;
+    }
+
+    .zone-box:hover {
+      border-color: #fff;
+    }
+
+    .zone-box.selected {
+      border: 2.5px solid var(--accent-strong);
+      background: color-mix(in oklab, var(--accent) 16%, transparent);
+      z-index: 10;
+      box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.75);
+    }
+
+    .zone-box.govee {
+      border-color: rgba(251, 191, 36, 0.85);
+      background: rgba(251, 191, 36, 0.08);
+    }
+
+    .zone-box.govee.selected {
+      border: 2.5px solid var(--warning);
+      background: color-mix(in oklab, var(--warning) 18%, transparent);
+      box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.8), 0 0 16px rgba(251, 191, 36, 0.25);
+    }
+
+    .zone-box.govee .zone-resize {
+      background: var(--warning);
+    }
+
+    .zone-grad-bar {
+      position: absolute;
+      left: 6px;
+      right: 14px;
+      bottom: 5px;
+      height: 6px;
+      border-radius: 999px;
+      border: 1px solid rgba(0, 0, 0, 0.55);
+      pointer-events: none;
+      forced-color-adjust: none;
+    }
+
+    .zone-filter-group {
+      display: inline-flex;
+      gap: 4px;
+      margin-left: auto;
+    }
+
+    .status-pill.clickable {
+      cursor: pointer;
+    }
+
+    .status-pill.clickable:hover {
+      background: var(--surface-3);
+    }
+
+    .zone-tag {
+      position: absolute;
+      top: 4px;
+      left: 4px;
+      padding: 2px 6px;
+      border-radius: 4px;
+      background: rgba(14, 16, 20, 0.85);
+      color: #fff;
+      font-size: 0.68rem;
+      font-weight: 650;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      pointer-events: none;
+      white-space: nowrap;
+    }
+
+    .zone-swatch {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.6);
+      display: inline-block;
+    }
+
+    .zone-resize {
+      position: absolute;
+      right: -5px;
+      bottom: -5px;
+      width: 14px;
+      height: 14px;
+      border-radius: 4px;
+      background: var(--accent-strong);
+      border: 2px solid #0e1014;
+      cursor: nwse-resize;
+      display: none;
+    }
+
+    .zone-box.selected .zone-resize {
+      display: block;
+    }
+
+    /* Controls (Right Column) */
+    .section-card {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 11px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .section-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .section-head h3 {
+      margin: 0;
+      font-size: 0.84rem;
+      font-weight: 700;
+    }
+
+    .section-hint {
+      font-size: 0.74rem;
+      color: var(--text-muted);
+      margin: 0;
+      line-height: 1.35;
+    }
+
+    /* Accessible Modern Range Slider (Modern Web Guidance pattern) */
+    .slider-row {
+      display: grid;
+      grid-template-columns: 96px 1fr 56px;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .slider-row label {
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .slider-val {
+      font-family: "JetBrains Mono", ui-monospace, monospace;
+      font-size: 0.78rem;
+      text-align: right;
+      color: var(--text-muted);
+    }
+
+    input[type="range"].cal-slider {
+      --slider-track-size: 0.44rem;
+      --slider-thumb-size: 1.05rem;
+      --slider-track-radius: 999px;
+      --slider-thumb-radius: 50%;
+      --slider-track-color: #3b4456;
+      --slider-fill-color: var(--accent);
+      --slider-thumb-color: #ffffff;
+      --slider-direction: to right;
+      --attr-min: 0;
+      --attr-max: 100;
+      --control-value: 50;
+      --slider-progress: calc(
+        progress(var(--control-value), var(--attr-min), var(--attr-max)) * 100%
+      );
+
+      appearance: none;
+      inline-size: 100%;
+      block-size: 1.9rem;
+      margin: 0;
+      padding: 0;
+      border: 0;
+      background: transparent;
+      cursor: pointer;
+    }
+
+    @supports not (opacity: progress(1, 0, 100)) {
+      input[type="range"].cal-slider {
+        --slider-progress: calc(
+          (var(--control-value) - var(--attr-min)) /
+          (var(--attr-max) - var(--attr-min)) * 100%
+        );
+      }
+    }
+
+    input[type="range"].cal-slider.red { --slider-fill-color: var(--slider-r); }
+    input[type="range"].cal-slider.green { --slider-fill-color: var(--slider-g); }
+    input[type="range"].cal-slider.blue { --slider-fill-color: var(--slider-b); }
+
+    input[type="range"].cal-slider::-webkit-slider-runnable-track {
+      block-size: var(--slider-track-size);
+      border: 0;
+      border-radius: var(--slider-track-radius);
+      background: linear-gradient(
+        var(--slider-direction),
+        var(--slider-fill-color) var(--slider-progress),
+        var(--slider-track-color) var(--slider-progress)
+      );
+    }
+
+    input[type="range"].cal-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      inline-size: var(--slider-thumb-size);
+      block-size: var(--slider-thumb-size);
+      margin-block-start: calc((var(--slider-track-size) - var(--slider-thumb-size)) / 2);
+      border: 2px solid #0e1014;
+      border-radius: var(--slider-thumb-radius);
+      background: var(--slider-thumb-color);
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.6);
+    }
+
+    input[type="range"].cal-slider::-moz-range-track {
+      block-size: var(--slider-track-size);
+      border: 0;
+      border-radius: var(--slider-track-radius);
+      background: var(--slider-track-color);
+    }
+
+    input[type="range"].cal-slider::-moz-range-progress {
+      block-size: var(--slider-track-size);
+      border-radius: var(--slider-track-radius);
+      background: var(--slider-fill-color);
+    }
+
+    input[type="range"].cal-slider::-moz-range-thumb {
+      inline-size: var(--slider-thumb-size);
+      block-size: var(--slider-thumb-size);
+      border: 2px solid #0e1014;
+      border-radius: var(--slider-thumb-radius);
+      background: var(--slider-thumb-color);
+    }
+
+    input[type="range"].cal-slider:focus-visible {
+      outline: 2px solid var(--slider-fill-color);
+      outline-offset: 2px;
+      border-radius: 6px;
+    }
+
+    .inline-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .checkbox-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      cursor: pointer;
+    }
+
+    .preset-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .kbd {
+      font-family: "JetBrains Mono", ui-monospace, monospace;
+      font-size: 0.72rem;
+      padding: 2px 5px;
+      border-radius: 4px;
+      background: var(--surface-3);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+    }
+
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-dot" aria-hidden="true"></span>
+      <h1>OpenRGB &amp; Govee Kalibrator</h1>
+      <span id="sdk-status" class="status-pill">Verbinde…</span>
+      <span id="govee-status" class="status-pill clickable" title="Klicken für neuen Govee LAN-Scan">Govee LAN…</span>
+      <span id="dirty-pill" class="status-pill warn hidden">● Ungespeichert</span>
+    </div>
+
+    <div class="topbar-actions">
+      <button id="btn-govee-live" type="button" class="active" title="Govee Bars Oben &amp; Unten live per LAN UDP mitsteuern (Taste G)">
+        💡 Govee Live: AN
+      </button>
+      <button id="btn-solo" type="button" title="Nur den gewählten Ausgang beleuchten (Taste S)">
+        Solo-Modus: AUS
+      </button>
+      <button id="btn-identify" type="button" title="Gewählten Ausgang kurz aufblitzen lassen (Taste I)">
+        ✨ Ausgang blinken
+      </button>
+      <button id="btn-revert" type="button">Verwerfen</button>
+      <button id="btn-save" type="button" class="primary" title="Dauerhaft speichern (Strg+S)">
+        💾 Speichern &amp; anwenden
+      </button>
+      <button id="btn-shutdown" type="button" class="danger" title="Kalibrator-Dienst sauber beenden und Wallpaper-Profil wiederherstellen">
+        ⏻ Dienst beenden
+      </button>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <!-- Left: Outputs -->
+    <section class="panel" aria-label="OpenRGB Ausgänge">
+      <div class="panel-header">
+        <h2>Geräte &amp; Ausgänge</h2>
+        <span class="kbd">[ / ]</span>
+      </div>
+      <div class="panel-body">
+        <div class="section-card">
+          <div class="slider-row">
+            <label for="master-bri">Master-Hell.</label>
+            <input id="master-bri" class="cal-slider" type="range" min="0.1" max="1" step="0.01" value="1">
+            <span id="master-bri-val" class="slider-val">100 %</span>
+          </div>
+        </div>
+        <div id="output-list"></div>
+      </div>
+    </section>
+
+    <!-- Center: Reference Swatch & Wallpaper Stage -->
+    <section class="panel" aria-label="Referenzfläche und Wallpaper-Vorschau">
+      <div class="panel-header">
+        <div class="mode-tabs" role="tablist">
+          <button id="tab-swatch" type="button" role="tab" aria-selected="true" class="active">
+            🎨 Referenzfarben
+          </button>
+          <button id="tab-wallpaper" type="button" role="tab" aria-selected="false">
+            🖼️ Live-Wallpaper &amp; Zonen
+          </button>
+        </div>
+        <button id="btn-expand-swatch" type="button" class="sm">⛶ Großansicht</button>
+      </div>
+
+      <div class="panel-body">
+        <!-- Swatch Mode View -->
+        <div id="view-swatch" style="display:flex; flex-direction:column; gap:12px; flex:1;">
+          <div id="swatch-hero" class="stage-swatch-hero">
+            <div class="hero-badge">
+              <strong id="swatch-title">Neutralweiß (#FFFFFF)</strong>
+              <span id="swatch-tip">R/G/B-Gain so abstimmen, bis die LED genau so neutral weiß leuchtet wie diese Fläche.</span>
+            </div>
+            <div class="hero-io">
+              <span class="io-chip">
+                <span id="io-target-dot" class="io-dot"></span>
+                <span>Ziel: <strong id="io-target-hex">#FFFFFF</strong></span>
+              </span>
+              <span>→</span>
+              <span class="io-chip">
+                <span id="io-cal-dot" class="io-dot"></span>
+                <span>LED-PWM (<span id="io-output-name">-</span>): <strong id="io-cal-hex">#FFFFFF</strong></span>
+              </span>
+              <button id="btn-close-expand" type="button" class="sm hidden">✕ Großansicht schließen</button>
+            </div>
+          </div>
+
+          <div class="swatch-grid" id="swatch-grid"></div>
+
+          <div class="custom-color-row">
+            <label for="custom-color" style="font-size:0.82rem; font-weight:600;">Freie Testfarbe:</label>
+            <input id="custom-color" type="color" value="#ff6600">
+            <span id="custom-color-hex" class="kbd">#FF6600</span>
+            <span style="font-size:0.75rem; color:var(--text-muted); margin-left:auto;">
+              Tipp: Erst <strong>Neutralweiß</strong> (Gain R/G/B), danach <strong>Warm-Orange &amp; Violett</strong> (Gamma R/G/B).
+            </span>
+          </div>
+        </div>
+
+        <!-- Wallpaper Mode View -->
+        <div id="view-wallpaper" class="hidden" style="display:flex; flex-direction:column; gap:10px; flex:1;">
+          <div class="wp-toolbar">
+            <button id="btn-wp-current" type="button" class="sm">Aktuelles Desktop-Bild</button>
+            <button id="btn-wp-random" type="button" class="sm">🎲 Zufällig</button>
+            <select id="wp-select" aria-label="Wallpaper auswählen"></select>
+            <div class="zone-filter-group" role="group" aria-label="Zonen-Filter">
+              <button type="button" class="sm zone-filter-btn active" data-filter="all">Alle</button>
+              <button type="button" class="sm zone-filter-btn" data-filter="govee">💡 Govee</button>
+              <button type="button" class="sm zone-filter-btn" data-filter="openrgb">🖥️ PC</button>
+            </div>
+          </div>
+
+          <div id="wp-stage" class="wp-stage-wrap">
+            <img id="wp-img" alt="Wallpaper-Vorschau">
+          </div>
+
+          <p class="section-hint">
+            Klicke eine Zone an oder ziehe sie direkt auf dem Wallpaper, um den Abtastbereich für <strong>Govee Bars Oben/Unten</strong>, Gehäuse &amp; Maus anzupassen.
+            Die rechte untere Ecke skaliert die Box. (Tastatur nutzt immer die volle 17×6-Matrix.)
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Right: Selected Output Controls -->
+    <section class="panel controls-col" aria-label="Kalibrierungsregler">
+      <div class="panel-header">
+        <div>
+          <h2 id="ctrl-title">Ausgang</h2>
+          <div id="ctrl-hw" class="output-hw"></div>
+        </div>
+        <label class="checkbox-label">
+          <input id="ctrl-enabled" type="checkbox" checked>
+          <span>Aktiv</span>
+        </label>
+      </div>
+
+      <div class="panel-body">
+        <!-- 1. White Balance -->
+        <div class="section-card">
+          <div class="section-head">
+            <h3>1. Weißabgleich (Gain R / G / B)</h3>
+            <div class="preset-row">
+              <button type="button" class="sm wb-preset" data-r="1" data-g="1" data-b="1">1:1:1</button>
+              <button type="button" class="sm wb-preset" data-r="1" data-g="0.85" data-b="0.72">Warm</button>
+              <button type="button" class="sm wb-preset" data-r="0.92" data-g="0.95" data-b="1">Kühl</button>
+            </div>
+          </div>
+          <p class="section-hint">Bei <strong>Neutralweiß</strong> abgleichen – Gamma beeinflusst reines Weiß nicht.</p>
+
+          <div class="slider-row">
+            <label for="s-gain-r">Gain Rot</label>
+            <input id="s-gain-r" class="cal-slider red" type="range" min="0" max="1" step="0.01">
+            <span id="v-gain-r" class="slider-val">1.00</span>
+          </div>
+          <div class="slider-row">
+            <label for="s-gain-g">Gain Grün</label>
+            <input id="s-gain-g" class="cal-slider green" type="range" min="0" max="1" step="0.01">
+            <span id="v-gain-g" class="slider-val">0.88</span>
+          </div>
+          <div class="slider-row">
+            <label for="s-gain-b">Gain Blau</label>
+            <input id="s-gain-b" class="cal-slider blue" type="range" min="0" max="1" step="0.01">
+            <span id="v-gain-b" class="slider-val">0.78</span>
+          </div>
+        </div>
+
+        <!-- 2. Gamma -->
+        <div class="section-card">
+          <div class="section-head">
+            <h3>2. Gamma-Kurve (Mischfarben)</h3>
+            <label class="checkbox-label">
+              <input id="link-gamma" type="checkbox">
+              <span>R/G/B koppeln</span>
+            </label>
+          </div>
+          <p class="section-hint">Höheres Gamma macht Mischfarben tiefer (Orange statt Gelb, echtes Violett statt Blassblau).</p>
+
+          <div class="slider-row">
+            <label for="s-gamma-r">Gamma Rot</label>
+            <input id="s-gamma-r" class="cal-slider red" type="range" min="0.6" max="3.5" step="0.05">
+            <span id="v-gamma-r" class="slider-val">2.00</span>
+          </div>
+          <div class="slider-row">
+            <label for="s-gamma-g">Gamma Grün</label>
+            <input id="s-gamma-g" class="cal-slider green" type="range" min="0.6" max="3.5" step="0.05">
+            <span id="v-gamma-g" class="slider-val">2.20</span>
+          </div>
+          <div class="slider-row">
+            <label for="s-gamma-b">Gamma Blau</label>
+            <input id="s-gamma-b" class="cal-slider blue" type="range" min="0.6" max="3.5" step="0.05">
+            <span id="v-gamma-b" class="slider-val">2.20</span>
+          </div>
+        </div>
+
+        <!-- 3. Brightness, Hue, Anti-Pink -->
+        <div class="section-card">
+          <div class="section-head">
+            <h3>3. Helligkeit &amp; Farbton-Feinschliff</h3>
+          </div>
+          <div class="slider-row">
+            <label for="s-bri">Helligkeit</label>
+            <input id="s-bri" class="cal-slider" type="range" min="0" max="1" step="0.01">
+            <span id="v-bri" class="slider-val">85 %</span>
+          </div>
+          <div class="slider-row">
+            <label for="s-hue">Hue-Shift</label>
+            <input id="s-hue" class="cal-slider" type="range" min="-30" max="30" step="0.5">
+            <span id="v-hue" class="slider-val">0.0°</span>
+          </div>
+          <div class="slider-row">
+            <label for="s-antipink">Anti-Pink</label>
+            <input id="s-antipink" class="cal-slider" type="range" min="0" max="1" step="0.05">
+            <span id="v-antipink" class="slider-val">0 %</span>
+          </div>
+        </div>
+
+        <!-- 4. Wallpaper Sampling -->
+        <div class="section-card">
+          <div class="section-head">
+            <h3>4. Wallpaper-Sampling</h3>
+            <select id="s-mode" aria-label="Sampling-Modus">
+              <option value="dominant">Dominant-Histogramm</option>
+              <option value="average">Weicher Durchschnitt</option>
+              <option value="gradient">Horizontal-Gradient (RAM &amp; Govee)</option>
+              <option value="matrix">17×6 Matrix (Tastatur)</option>
+            </select>
+          </div>
+          <div class="slider-row">
+            <label for="s-sat-boost">Sätt.-Boost</label>
+            <input id="s-sat-boost" class="cal-slider" type="range" min="0.6" max="2.2" step="0.05">
+            <span id="v-sat-boost" class="slider-val">1.35×</span>
+          </div>
+          <div class="slider-row">
+            <label for="s-min-sat">Min. Sätt.</label>
+            <input id="s-min-sat" class="cal-slider" type="range" min="0" max="1" step="0.02">
+            <span id="v-min-sat" class="slider-val">60 %</span>
+          </div>
+          <div class="slider-row">
+            <label for="s-min-val">Min. Hell.</label>
+            <input id="s-min-val" class="cal-slider" type="range" min="0.1" max="1" step="0.02">
+            <span id="v-min-val" class="slider-val">75 %</span>
+          </div>
+          <div class="slider-row">
+            <label for="s-val-boost">Hell.-Boost</label>
+            <input id="s-val-boost" class="cal-slider" type="range" min="0.6" max="1.8" step="0.05">
+            <span id="v-val-boost" class="slider-val">1.25×</span>
+          </div>
+          <label id="s-reverse-row" class="checkbox-label">
+            <input id="s-reverse" type="checkbox">
+            <span>LED-Richtung umkehren (Links ↔ Rechts)</span>
+          </label>
+        </div>
+
+        <!-- 5. Copy / Reset -->
+        <div class="section-card">
+          <div class="section-head">
+            <h3>Profil übertragen &amp; Reset</h3>
+          </div>
+          <div class="inline-row">
+            <select id="copy-target" aria-label="Ziel-Ausgang zum Kopieren" style="flex:1;"></select>
+            <button id="btn-copy-hw" type="button" class="sm">HW-Kalibrierung kopieren</button>
+          </div>
+          <div class="inline-row" style="justify-content:space-between;">
+            <button id="btn-copy-all-case" type="button" class="sm">Auf alle Gehäuse-Ausgänge</button>
+            <button id="btn-reset-one" type="button" class="sm danger">Ausgang zurücksetzen</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const state = {
+      specs: [],
+      swatches: [],
+      wallpapers: [],
+      currentDesktopWallpaper: "",
+      activeWallpaper: "",
+      config: null,
+      savedSnapshot: null,
+      defaults: null,
+      selectedId: "govee_top",
+      mode: "swatch", // "swatch" | "wallpaper"
+      swatchHex: "#FFFFFF",
+      swatchTitle: "Neutralweiß (#FFFFFF)",
+      swatchTip: "R/G/B-Gain so abstimmen, bis die LED genau so neutral weiß leuchtet wie diese Fläche.",
+      solo: false,
+      goveeLive: true,
+      zoneFilter: "all", // "all" | "govee" | "openrgb"
+      summary: {},
+      dirty: false,
+      previewInFlight: false,
+      previewQueued: false,
+    };
+
+    const $ = (id) => document.getElementById(id);
+
+    function syncSliderVisual(el, valueText) {
+      el.style.setProperty("--attr-min", el.min || "0");
+      el.style.setProperty("--attr-max", el.max || "100");
+      el.style.setProperty("--control-value", el.value);
+      if (valueText !== undefined) {
+        el.setAttribute("aria-valuetext", valueText);
+      }
+    }
+
+    function setDirty(flag) {
+      state.dirty = flag;
+      $("dirty-pill").classList.toggle("hidden", !flag);
+    }
+
+    function updateStatus(ok, text) {
+      const pill = $("sdk-status");
+      pill.classList.remove("ok", "err", "warn");
+      pill.classList.add(ok ? "ok" : "err");
+      pill.textContent = (ok ? "✓ " : "⚠ ") + text;
+    }
+
+    function updateGoveeStatus(g) {
+      const pill = $("govee-status");
+      if (!pill || !g) return;
+      pill.classList.remove("ok", "err", "warn");
+      const on = Number(g.online_count || 0);
+      const tot = Number(g.total_count || 2);
+      const ms = g.latency_ms ? ` · ${g.latency_ms} ms` : "";
+      if (!state.goveeLive) {
+        pill.classList.add("warn");
+        pill.textContent = `⏸ Govee Live AUS (${on}/${tot})`;
+      } else if (g.connected && on >= tot) {
+        pill.classList.add("ok");
+        pill.textContent = `✓ Govee LAN (${on}/${tot}${ms})`;
+      } else if (on > 0) {
+        pill.classList.add("warn");
+        pill.textContent = `⚠ Govee LAN (${on}/${tot}${ms})`;
+      } else {
+        pill.classList.add("err");
+        pill.textContent = "⚠ Govee LAN offline";
+      }
+    }
+
+    async function api(path, body = null) {
+      const opts = body === null
+        ? { method: "GET" }
+        : {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body),
+          };
+      const r = await fetch(path, opts);
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      return await r.json();
+    }
+
+    function schedulePreview() {
+      if (state.previewInFlight) {
+        state.previewQueued = true;
+        return;
+      }
+      runPreview();
+    }
+
+    async function runPreview() {
+      state.previewInFlight = true;
+      state.previewQueued = false;
+      try {
+        const res = await api("/api/preview", {
+          config: state.config,
+          mode: state.mode,
+          swatch_hex: state.swatchHex,
+          wallpaper: state.activeWallpaper,
+          solo_output: state.solo ? state.selectedId : null,
+          govee_live: state.goveeLive,
+        });
+        state.summary = res.summary || {};
+        updateStatus(res.connected, res.connected ? `OpenRGB SDK (${res.device_count} Geräte · ${res.latency_ms} ms)` : "OpenRGB nicht verbunden");
+        updateGoveeStatus(res.govee);
+        renderOutputPreviews();
+        renderSwatchIO();
+        renderZones();
+      } catch (e) {
+        updateStatus(false, "Verbindungsfehler");
+      } finally {
+        state.previewInFlight = false;
+        if (state.previewQueued) {
+          requestAnimationFrame(runPreview);
+        }
+      }
+    }
+
+    function buildOutputList() {
+      const container = $("output-list");
+      container.innerHTML = "";
+      let lastGroup = "";
+
+      for (const spec of state.specs) {
+        if (spec.group !== lastGroup) {
+          lastGroup = spec.group;
+          const h = document.createElement("div");
+          h.className = "group-title";
+          h.textContent = lastGroup;
+          container.appendChild(h);
+        }
+
+        const card = document.createElement("div");
+        card.className = "output-card";
+        card.dataset.id = spec.id;
+        card.tabIndex = 0;
+
+        card.innerHTML = `
+          <div class="output-top">
+            <div>
+              <div class="output-name">${spec.label}</div>
+              <div class="output-hw">${spec.hardware}</div>
+            </div>
+            <div class="output-actions">
+              <button type="button" class="sm btn-blink" title="Ausgang kurz aufblitzen lassen">✨</button>
+            </div>
+          </div>
+          <div class="preview-pair">
+            <div class="preview-strip" data-role="target"></div>
+            <div class="preview-strip" data-role="cal"></div>
+          </div>
+          <div class="preview-labels">
+            <span>Ziel</span>
+            <span>LED-Ausgabe</span>
+          </div>
+        `;
+
+        card.addEventListener("click", (ev) => {
+          if (ev.target.closest(".btn-blink")) return;
+          selectOutput(spec.id);
+        });
+        card.addEventListener("keydown", (ev) => {
+          if (ev.key === "Enter" || ev.key === " ") {
+            ev.preventDefault();
+            selectOutput(spec.id);
+          }
+        });
+        card.querySelector(".btn-blink").addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          identifyOutput(spec.id);
+        });
+
+        container.appendChild(card);
+      }
+
+      // Copy target dropdown
+      const copySel = $("copy-target");
+      copySel.innerHTML = "";
+      for (const spec of state.specs) {
+        const opt = document.createElement("option");
+        opt.value = spec.id;
+        opt.textContent = spec.label;
+        copySel.appendChild(opt);
+      }
+    }
+
+    function renderOutputPreviews() {
+      for (const card of $("output-list").querySelectorAll(".output-card")) {
+        const id = card.dataset.id;
+        const prof = state.config.outputs[id];
+        card.classList.toggle("selected", id === state.selectedId);
+        card.classList.toggle("disabled", !prof.enabled);
+
+        const sum = state.summary[id];
+        if (!sum) continue;
+        const tStrip = card.querySelector('[data-role="target"]');
+        const cStrip = card.querySelector('[data-role="cal"]');
+        tStrip.innerHTML = sum.target_hex.map((h) => `<span style="background:${h}"></span>`).join("");
+        cStrip.innerHTML = sum.calibrated_hex.map((h) => `<span style="background:${h}"></span>`).join("");
+      }
+    }
+
+    function buildSwatches() {
+      const grid = $("swatch-grid");
+      grid.innerHTML = "";
+      for (const sw of state.swatches) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "swatch-btn";
+        btn.dataset.hex = sw.hex;
+        btn.innerHTML = `
+          <span class="swatch-chip" style="background:${sw.hex}"></span>
+          <span class="swatch-meta">
+            <span>${sw.name}</span>
+            <span>${sw.step}</span>
+          </span>
+        `;
+        btn.addEventListener("click", () => {
+          setSwatch(sw.hex, `${sw.name} (${sw.hex})`, sw.tip);
+        });
+        grid.appendChild(btn);
+      }
+    }
+
+    function setSwatch(hex, title, tip) {
+      state.swatchHex = hex.toUpperCase();
+      state.swatchTitle = title;
+      state.swatchTip = tip;
+      $("swatch-hero").style.backgroundColor = state.swatchHex;
+      $("swatch-title").textContent = title;
+      $("swatch-tip").textContent = tip;
+      $("custom-color").value = state.swatchHex.toLowerCase();
+      $("custom-color-hex").textContent = state.swatchHex;
+
+      for (const btn of $("swatch-grid").querySelectorAll(".swatch-btn")) {
+        btn.classList.toggle("active", btn.dataset.hex.toUpperCase() === state.swatchHex);
+      }
+      if (state.mode === "swatch") {
+        schedulePreview();
+      }
+    }
+
+    function renderSwatchIO() {
+      const spec = state.specs.find((s) => s.id === state.selectedId);
+      const sum = state.summary[state.selectedId];
+      $("io-output-name").textContent = spec ? spec.label : state.selectedId;
+      $("io-target-dot").style.backgroundColor = state.swatchHex;
+      $("io-target-hex").textContent = state.swatchHex;
+      const calHex = sum && sum.calibrated_hex && sum.calibrated_hex[0] ? sum.calibrated_hex[0] : "#000000";
+      $("io-cal-dot").style.backgroundColor = calHex;
+      $("io-cal-hex").textContent = calHex;
+    }
+
+    function selectOutput(id) {
+      state.selectedId = id;
+      const spec = state.specs.find((s) => s.id === id);
+      const p = state.config.outputs[id];
+      $("ctrl-title").textContent = spec.label;
+      $("ctrl-hw").textContent = spec.hardware;
+      $("ctrl-enabled").checked = !!p.enabled;
+
+      const setS = (sId, vId, val, fmt) => {
+        const el = $(sId);
+        el.value = String(val);
+        const text = fmt(Number(val));
+        $(vId).textContent = text;
+        syncSliderVisual(el, text);
+      };
+
+      setS("s-gain-r", "v-gain-r", p.gain_r, (v) => v.toFixed(2));
+      setS("s-gain-g", "v-gain-g", p.gain_g, (v) => v.toFixed(2));
+      setS("s-gain-b", "v-gain-b", p.gain_b, (v) => v.toFixed(2));
+      setS("s-gamma-r", "v-gamma-r", p.gamma_r, (v) => v.toFixed(2));
+      setS("s-gamma-g", "v-gamma-g", p.gamma_g, (v) => v.toFixed(2));
+      setS("s-gamma-b", "v-gamma-b", p.gamma_b, (v) => v.toFixed(2));
+      setS("s-bri", "v-bri", p.brightness, (v) => `${Math.round(v * 100)} %`);
+      setS("s-hue", "v-hue", p.hue_shift, (v) => `${v >= 0 ? "+" : ""}${v.toFixed(1)}°`);
+      setS("s-antipink", "v-antipink", p.anti_pink, (v) => `${Math.round(v * 100)} %`);
+
+      const sm = p.sampling;
+      const isGovee = spec.transport === "govee";
+      const isStrip = spec.kind === "strip";
+      for (const opt of $("s-mode").options) {
+        if (opt.value === "matrix") {
+          opt.disabled = spec.kind !== "matrix";
+        } else if (opt.value === "gradient") {
+          opt.disabled = !isStrip;
+        }
+      }
+      $("s-mode").value = isGovee && sm.mode === "matrix" ? "gradient" : sm.mode;
+      $("s-reverse").checked = !!p.reverse_leds;
+      $("s-reverse-row").classList.toggle("hidden", !isStrip);
+      setS("s-sat-boost", "v-sat-boost", sm.sat_boost, (v) => `${v.toFixed(2)}×`);
+      setS("s-min-sat", "v-min-sat", sm.min_sat, (v) => `${Math.round(v * 100)} %`);
+      setS("s-min-val", "v-min-val", sm.min_val, (v) => `${Math.round(v * 100)} %`);
+      setS("s-val-boost", "v-val-boost", sm.val_boost, (v) => `${v.toFixed(2)}×`);
+
+      // Pick a sensible default copy target (partner bar, partner fan or partner ram)
+      const partners = {
+        govee_top: "govee_sub",
+        govee_sub: "govee_top",
+        corsair_fan_upper: "corsair_fan_lower",
+        corsair_fan_lower: "corsair_fan_upper",
+        ram0: "ram1",
+        ram1: "ram0",
+        board_header1: "board_header2",
+        board_header2: "board_header1",
+        board_backio: "board_center",
+        board_center: "board_backio",
+      };
+      if (partners[id]) $("copy-target").value = partners[id];
+
+      renderOutputPreviews();
+      renderSwatchIO();
+      renderZones();
+      if (state.solo) {
+        schedulePreview();
+      }
+    }
+
+    function setMode(mode) {
+      state.mode = mode;
+      const isSw = mode === "swatch";
+      $("tab-swatch").classList.toggle("active", isSw);
+      $("tab-swatch").setAttribute("aria-selected", String(isSw));
+      $("tab-wallpaper").classList.toggle("active", !isSw);
+      $("tab-wallpaper").setAttribute("aria-selected", String(!isSw));
+      $("view-swatch").classList.toggle("hidden", !isSw);
+      $("view-wallpaper").classList.toggle("hidden", isSw);
+      $("btn-expand-swatch").classList.toggle("hidden", !isSw);
+      schedulePreview();
+    }
+
+    function setWallpaper(path) {
+      state.activeWallpaper = path;
+      $("wp-select").value = path;
+      $("wp-img").src = `/api/wallpaper-image?path=${encodeURIComponent(path)}`;
+      schedulePreview();
+    }
+
+    function renderZones() {
+      const stage = $("wp-stage");
+      for (const old of stage.querySelectorAll(".zone-box")) old.remove();
+      if (!state.config) return;
+
+      for (const spec of state.specs) {
+        if (spec.kind === "matrix") continue;
+        const isGovee = spec.transport === "govee";
+        const isSelected = spec.id === state.selectedId;
+        if (!isSelected) {
+          if (state.zoneFilter === "govee" && !isGovee) continue;
+          if (state.zoneFilter === "openrgb" && isGovee) continue;
+        }
+        const p = state.config.outputs[spec.id];
+        const s = p.sampling;
+        const box = document.createElement("div");
+        box.className = "zone-box" + (isGovee ? " govee" : "") + (isSelected ? " selected" : "");
+        box.dataset.id = spec.id;
+        box.style.left = `${s.x * 100}%`;
+        box.style.top = `${s.y * 100}%`;
+        box.style.width = `${s.w * 100}%`;
+        box.style.height = `${s.h * 100}%`;
+
+        const sum = state.summary[spec.id];
+        const hexList = (sum && sum.target_hex && sum.target_hex.length) ? sum.target_hex : ["#888888"];
+        const swHex = hexList[0];
+        const shortLabel = (isGovee ? "💡 " : "") + spec.label.split(" (")[0];
+        const gradHtml = hexList.length > 1
+          ? `<span class="zone-grad-bar" style="background:linear-gradient(to right, ${hexList.join(", ")})"></span>`
+          : "";
+
+        box.innerHTML = `
+          <span class="zone-tag">
+            <span class="zone-swatch" style="background:${swHex}"></span>
+            <span>${shortLabel}</span>
+          </span>
+          ${gradHtml}
+          <span class="zone-resize" title="Zone skalieren"></span>
+        `;
+
+        box.addEventListener("pointerdown", (ev) => startZoneDrag(ev, spec.id, ev.target.classList.contains("zone-resize")));
+        stage.appendChild(box);
+      }
+    }
+
+    function startZoneDrag(ev, id, isResize) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      selectOutput(id);
+
+      const stage = $("wp-stage");
+      const rect = stage.getBoundingClientRect();
+      const s = state.config.outputs[id].sampling;
+      const startX = ev.clientX;
+      const startY = ev.clientY;
+      const origX = s.x;
+      const origY = s.y;
+      const origW = s.w;
+      const origH = s.h;
+
+      const onMove = (mEv) => {
+        const dx = (mEv.clientX - startX) / rect.width;
+        const dy = (mEv.clientY - startY) / rect.height;
+        if (isResize) {
+          s.w = Number(Math.max(0.06, Math.min(1.0 - s.x, origW + dx)).toFixed(4));
+          s.h = Number(Math.max(0.06, Math.min(1.0 - s.y, origH + dy)).toFixed(4));
+        } else {
+          s.x = Number(Math.max(0.0, Math.min(1.0 - s.w, origX + dx)).toFixed(4));
+          s.y = Number(Math.max(0.0, Math.min(1.0 - s.h, origY + dy)).toFixed(4));
+        }
+        setDirty(true);
+        const box = stage.querySelector(`.zone-box[data-id="${id}"]`);
+        if (box) {
+          box.style.left = `${s.x * 100}%`;
+          box.style.top = `${s.y * 100}%`;
+          box.style.width = `${s.w * 100}%`;
+          box.style.height = `${s.h * 100}%`;
+        }
+        schedulePreview();
+      };
+
+      const onUp = () => {
+        window.removeEventListener("pointermove", onMove);
+        window.removeEventListener("pointerup", onUp);
+      };
+
+      window.addEventListener("pointermove", onMove);
+      window.addEventListener("pointerup", onUp);
+    }
+
+    async function identifyOutput(id) {
+      try {
+        await api("/api/identify", {
+          output_id: id,
+          config: state.config,
+          mode: state.mode,
+          swatch_hex: state.swatchHex,
+          wallpaper: state.activeWallpaper,
+          solo_output: state.solo ? state.selectedId : null,
+        });
+      } catch (_) {}
+    }
+
+    function bindSlider(sliderId, valId, getterSetter, fmt, extraCb = null) {
+      const el = $(sliderId);
+      el.addEventListener("input", () => {
+        const v = Number(el.value);
+        getterSetter(v);
+        const txt = fmt(v);
+        $(valId).textContent = txt;
+        syncSliderVisual(el, txt);
+        setDirty(true);
+        if (extraCb) extraCb(v);
+        schedulePreview();
+      });
+    }
+
+    function bindEvents() {
+      $("tab-swatch").addEventListener("click", () => setMode("swatch"));
+      $("tab-wallpaper").addEventListener("click", () => setMode("wallpaper"));
+
+      const toggleExpand = () => {
+        const hero = $("swatch-hero");
+        const expanded = hero.classList.toggle("fullscreen-like");
+        $("btn-close-expand").classList.toggle("hidden", !expanded);
+      };
+      $("btn-expand-swatch").addEventListener("click", toggleExpand);
+      $("btn-close-expand").addEventListener("click", toggleExpand);
+
+      $("custom-color").addEventListener("input", (ev) => {
+        const hex = ev.target.value.toUpperCase();
+        setSwatch(hex, `Freie Testfarbe (${hex})`, "Benutzerdefinierte Referenzfarbe zum Direktvergleich.");
+      });
+
+      $("btn-govee-live").addEventListener("click", () => {
+        state.goveeLive = !state.goveeLive;
+        $("btn-govee-live").classList.toggle("active", state.goveeLive);
+        $("btn-govee-live").textContent = state.goveeLive ? "💡 Govee Live: AN" : "💡 Govee Live: AUS";
+        schedulePreview();
+      });
+
+      $("govee-status").addEventListener("click", async () => {
+        const pill = $("govee-status");
+        pill.classList.remove("ok", "err");
+        pill.classList.add("warn");
+        pill.textContent = "⟳ Govee LAN-Scan…";
+        try {
+          const res = await api("/api/govee-discover", {});
+          updateGoveeStatus(res.govee);
+          if (state.goveeLive) schedulePreview();
+        } catch (_) {
+          pill.classList.remove("warn");
+          pill.classList.add("err");
+          pill.textContent = "⚠ Govee Scan fehlgeschlagen";
+        }
+      });
+
+      for (const btn of document.querySelectorAll(".zone-filter-btn")) {
+        btn.addEventListener("click", () => {
+          state.zoneFilter = btn.dataset.filter || "all";
+          for (const b of document.querySelectorAll(".zone-filter-btn")) {
+            b.classList.toggle("active", b === btn);
+          }
+          renderZones();
+        });
+      }
+
+      $("btn-solo").addEventListener("click", () => {
+        state.solo = !state.solo;
+        $("btn-solo").classList.toggle("active", state.solo);
+        $("btn-solo").textContent = state.solo ? "Solo-Modus: AN" : "Solo-Modus: AUS";
+        schedulePreview();
+      });
+
+      $("btn-identify").addEventListener("click", () => identifyOutput(state.selectedId));
+
+      $("btn-save").addEventListener("click", async () => {
+        const res = await api("/api/save", { config: state.config });
+        state.config = res.config;
+        state.savedSnapshot = structuredClone(res.config);
+        setDirty(false);
+        updateStatus(true, "Kalibrierung gespeichert!");
+        setTimeout(() => schedulePreview(), 900);
+      });
+
+      $("btn-revert").addEventListener("click", () => {
+        if (!state.savedSnapshot) return;
+        state.config = structuredClone(state.savedSnapshot);
+        setDirty(false);
+        syncMasterSlider();
+        selectOutput(state.selectedId);
+        schedulePreview();
+      });
+
+      $("btn-shutdown").addEventListener("click", async () => {
+        if (state.dirty && !confirm("Es gibt ungespeicherte Änderungen. Kalibrator-Dienst trotzdem beenden?")) {
+          return;
+        }
+        try {
+          await api("/api/shutdown", {});
+        } catch (_) {}
+        updateStatus(false, "Dienst beendet – Tab kann geschlossen werden");
+        $("btn-shutdown").disabled = true;
+        $("btn-save").disabled = true;
+        window.close();
+      });
+
+      $("btn-wp-current").addEventListener("click", () => {
+        if (state.currentDesktopWallpaper) setWallpaper(state.currentDesktopWallpaper);
+      });
+
+      $("btn-wp-random").addEventListener("click", () => {
+        if (!state.wallpapers.length) return;
+        const pick = state.wallpapers[Math.floor(Math.random() * state.wallpapers.length)];
+        setWallpaper(pick);
+      });
+
+      $("wp-select").addEventListener("change", (ev) => setWallpaper(ev.target.value));
+
+      $("ctrl-enabled").addEventListener("change", (ev) => {
+        state.config.outputs[state.selectedId].enabled = ev.target.checked;
+        setDirty(true);
+        schedulePreview();
+      });
+
+      bindSlider("master-bri", "master-bri-val", (v) => { state.config.global.master_brightness = v; }, (v) => `${Math.round(v * 100)} %`);
+      bindSlider("s-gain-r", "v-gain-r", (v) => { state.config.outputs[state.selectedId].gain_r = v; }, (v) => v.toFixed(2));
+      bindSlider("s-gain-g", "v-gain-g", (v) => { state.config.outputs[state.selectedId].gain_g = v; }, (v) => v.toFixed(2));
+      bindSlider("s-gain-b", "v-gain-b", (v) => { state.config.outputs[state.selectedId].gain_b = v; }, (v) => v.toFixed(2));
+
+      const syncLinkedGamma = (v) => {
+        if (!$("link-gamma").checked) return;
+        const p = state.config.outputs[state.selectedId];
+        p.gamma_r = p.gamma_g = p.gamma_b = v;
+        for (const [sid, vid] of [["s-gamma-r", "v-gamma-r"], ["s-gamma-g", "v-gamma-g"], ["s-gamma-b", "v-gamma-b"]]) {
+          $(sid).value = String(v);
+          $(vid).textContent = v.toFixed(2);
+          syncSliderVisual($(sid), v.toFixed(2));
+        }
+      };
+
+      bindSlider("s-gamma-r", "v-gamma-r", (v) => { state.config.outputs[state.selectedId].gamma_r = v; }, (v) => v.toFixed(2), syncLinkedGamma);
+      bindSlider("s-gamma-g", "v-gamma-g", (v) => { state.config.outputs[state.selectedId].gamma_g = v; }, (v) => v.toFixed(2), syncLinkedGamma);
+      bindSlider("s-gamma-b", "v-gamma-b", (v) => { state.config.outputs[state.selectedId].gamma_b = v; }, (v) => v.toFixed(2), syncLinkedGamma);
+
+      bindSlider("s-bri", "v-bri", (v) => { state.config.outputs[state.selectedId].brightness = v; }, (v) => `${Math.round(v * 100)} %`);
+      bindSlider("s-hue", "v-hue", (v) => { state.config.outputs[state.selectedId].hue_shift = v; }, (v) => `${v >= 0 ? "+" : ""}${v.toFixed(1)}°`);
+      bindSlider("s-antipink", "v-antipink", (v) => { state.config.outputs[state.selectedId].anti_pink = v; }, (v) => `${Math.round(v * 100)} %`);
+
+      $("s-mode").addEventListener("change", (ev) => {
+        state.config.outputs[state.selectedId].sampling.mode = ev.target.value;
+        setDirty(true);
+        schedulePreview();
+      });
+
+      $("s-reverse").addEventListener("change", (ev) => {
+        state.config.outputs[state.selectedId].reverse_leds = ev.target.checked;
+        setDirty(true);
+        schedulePreview();
+      });
+
+      bindSlider("s-sat-boost", "v-sat-boost", (v) => { state.config.outputs[state.selectedId].sampling.sat_boost = v; }, (v) => `${v.toFixed(2)}×`);
+      bindSlider("s-min-sat", "v-min-sat", (v) => { state.config.outputs[state.selectedId].sampling.min_sat = v; }, (v) => `${Math.round(v * 100)} %`);
+      bindSlider("s-min-val", "v-min-val", (v) => { state.config.outputs[state.selectedId].sampling.min_val = v; }, (v) => `${Math.round(v * 100)} %`);
+      bindSlider("s-val-boost", "v-val-boost", (v) => { state.config.outputs[state.selectedId].sampling.val_boost = v; }, (v) => `${v.toFixed(2)}×`);
+
+      for (const btn of document.querySelectorAll(".wb-preset")) {
+        btn.addEventListener("click", () => {
+          const p = state.config.outputs[state.selectedId];
+          p.gain_r = Number(btn.dataset.r);
+          p.gain_g = Number(btn.dataset.g);
+          p.gain_b = Number(btn.dataset.b);
+          setDirty(true);
+          selectOutput(state.selectedId);
+          schedulePreview();
+        });
+      }
+
+      const copyHwKeys = ["gain_r", "gain_g", "gain_b", "gamma_r", "gamma_g", "gamma_b", "brightness", "hue_shift", "anti_pink"];
+      $("btn-copy-hw").addEventListener("click", () => {
+        const targetId = $("copy-target").value;
+        if (!targetId || targetId === state.selectedId) return;
+        const src = state.config.outputs[state.selectedId];
+        const dst = state.config.outputs[targetId];
+        for (const k of copyHwKeys) dst[k] = src[k];
+        setDirty(true);
+        schedulePreview();
+      });
+
+      $("btn-copy-all-case").addEventListener("click", () => {
+        const src = state.config.outputs[state.selectedId];
+        for (const spec of state.specs) {
+          if (spec.group !== "Gehäuse") continue;
+          const dst = state.config.outputs[spec.id];
+          for (const k of copyHwKeys) dst[k] = src[k];
+        }
+        setDirty(true);
+        schedulePreview();
+      });
+
+      $("btn-reset-one").addEventListener("click", () => {
+        if (!state.defaults) return;
+        state.config.outputs[state.selectedId] = structuredClone(state.defaults.outputs[state.selectedId]);
+        setDirty(true);
+        selectOutput(state.selectedId);
+        schedulePreview();
+      });
+
+      window.addEventListener("keydown", (ev) => {
+        if (ev.target.tagName === "INPUT" || ev.target.tagName === "SELECT") return;
+        if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "s") {
+          ev.preventDefault();
+          $("btn-save").click();
+        } else if (ev.key.toLowerCase() === "s") {
+          $("btn-solo").click();
+        } else if (ev.key.toLowerCase() === "g") {
+          $("btn-govee-live").click();
+        } else if (ev.key.toLowerCase() === "i") {
+          identifyOutput(state.selectedId);
+        } else if (ev.key === "Escape") {
+          $("swatch-hero").classList.remove("fullscreen-like");
+          $("btn-close-expand").classList.add("hidden");
+        } else if (ev.key === "[" || ev.key === "]") {
+          const idx = state.specs.findIndex((s) => s.id === state.selectedId);
+          const next = (idx + (ev.key === "]" ? 1 : -1) + state.specs.length) % state.specs.length;
+          selectOutput(state.specs[next].id);
+        }
+      });
+    }
+
+    function syncMasterSlider() {
+      const mb = state.config.global.master_brightness;
+      const el = $("master-bri");
+      el.value = String(mb);
+      const txt = `${Math.round(mb * 100)} %`;
+      $("master-bri-val").textContent = txt;
+      syncSliderVisual(el, txt);
+    }
+
+    async function init() {
+      bindEvents();
+      const data = await api("/api/state");
+      state.specs = data.specs;
+      state.swatches = data.swatches;
+      state.wallpapers = data.wallpapers;
+      state.currentDesktopWallpaper = data.current_wallpaper || "";
+      state.activeWallpaper = state.currentDesktopWallpaper || (state.wallpapers[0] || "");
+      state.config = data.config;
+      state.savedSnapshot = structuredClone(data.config);
+      state.defaults = data.defaults;
+
+      buildOutputList();
+      buildSwatches();
+      syncMasterSlider();
+      updateGoveeStatus(data.govee);
+
+      const wpSel = $("wp-select");
+      wpSel.innerHTML = "";
+      const list = state.wallpapers.slice();
+      if (state.currentDesktopWallpaper && !list.includes(state.currentDesktopWallpaper)) {
+        list.unshift(state.currentDesktopWallpaper);
+      }
+      for (const wp of list) {
+        const opt = document.createElement("option");
+        opt.value = wp;
+        opt.textContent = wp.split("/").slice(-2).join("/");
+        wpSel.appendChild(opt);
+      }
+      if (state.activeWallpaper) {
+        wpSel.value = state.activeWallpaper;
+        $("wp-img").src = `/api/wallpaper-image?path=${encodeURIComponent(state.activeWallpaper)}`;
+      }
+
+      selectOutput(state.specs[0].id);
+      setSwatch("#FFFFFF", "Neutralweiß (#FFFFFF)", state.swatches[0].tip);
+    }
+
+    init().catch((err) => {
+      updateStatus(false, "Init-Fehler: " + err.message);
+    });
+  </script>
+</body>
+</html>

@@ -2,7 +2,8 @@
 
 Ein modulares Skript- & Plasmoid-Bundle für **KDE Plasma 6 (Wayland / CachyOS)**, das bei jedem Wallpaper-Wechsel automatisch das gesamte Desktop- und Hardware-Setup synchronisiert:
 
-* **Spatial 2D Wallpaper Ambilight (OpenRGB):** Projiziert das aktuelle Wallpaper räumlich exakt auf alle RGB-Zonen im PC-Gehäuse (Lüfter, Mainboard-Header, RAM, LED-Strips) sowie nahtlos auf ein **20×6-Raster** über eine 88-Tasten-Tastatur (`Dark Project ALU87A`) bis rechts in die Maus (`Logitech G502`). Bei Schwarz/Weiß-Wallpapern greift automatisch ein sattes **Orange / Bernstein-Gold / Glut-Rot**-Fallback.
+* **Spatial 2D Wallpaper Ambilight (OpenRGB + Govee LAN):** Projiziert das aktuelle Wallpaper per direktem OpenRGB-TCP-SDK (`openrgb_calibration.py`, inkl. erzwungenem `UPDATEMODE(Direct)` nach S3-Standby) räumlich exakt auf alle RGB-Zonen im PC-Gehäuse (Lüfter, Mainboard-Header, RAM, LED-Strips), eine 88-Tasten-Tastatur (`Dark Project ALU87A`), die Maus (`Logitech G502`) sowie zwei 15-Segment-Govee-Bars (`H6056` via lokalem LAN-UDP `ptReal`). Bei Schwarz/Weiß-Wallpapern greift automatisch ein sattes **Orange / Bernstein-Gold / Glut-Rot**-Fallback.
+* **Live-Farbkalibrator (Web-UI):** Interaktive Per-Ausgang-Kalibrierung (`openrgb-calibrator.py`) für Weißabgleich (R/G/B-Gain), Per-Kanal-Gamma, Helligkeit, Solo-Modus, Blink-Identifizierung und Wallpaper-Abtastzonen.
 * **Dynamische Terminal- & Browser-Farben:** Aktualisiert bei jedem Wechsel automatisch **Starship** (`[palettes.material_you]`), **Fastfetch** (`config.jsonc`) und **Vivaldi** (`material-you.css`).
 * **Synchroner Multi-Monitor-Wallpaper-Wechsler:** Setzt alle 30 Minuten (oder per Knopfdruck) synchron dasselbe Querformat-Wallpaper auf alle Monitore, ignoriert `Vertical-wallpapers` und `_aussortiert`, und ermöglicht 1-Klick-Aussortieren.
 * **Per-Fenster-Transparenz-Toggle (`Meta + T`):** Fixiert gezielt das aktuell fokussierte Fenster auf 100 % blickdicht, während alle anderen inaktiven Fenster transparent bleiben.
@@ -14,10 +15,17 @@ Ein modulares Skript- & Plasmoid-Bundle für **KDE Plasma 6 (Wayland / CachyOS)*
 
 ```text
 ├── scripts/
-│   ├── sync-starship-colors.py      # OpenRGB Spatial 2D Ambilight + Starship + Fastfetch + Vivaldi CSS
+│   ├── sync-starship-colors.py      # OpenRGB/Govee Spatial 2D Ambilight + Starship + Fastfetch + Vivaldi/Obsidian/Spotify/btop/cava/SDDM
+│   ├── openrgb_calibration.py       # Zero-Dependency OpenRGB TCP SDK Client & Per-Ausgang-Kalibrierung (inkl. Standby Direct-Mode-Fix)
+│   ├── openrgb-calibrator.py        # Lokale Web-UI zur Live-Farb- & Zonen-Kalibrierung (OpenRGB + Govee)
+│   ├── openrgb-calibrator-ui.html   # Frontend für den Live-Farbkalibrator
+│   ├── govee_lan.py                 # Lokaler Govee LAN-UDP-Client (15-Segment ptReal)
+│   ├── sync-govee-bars.py           # Sync-Wrapper für Govee Schreibtisch-Bars
+│   ├── toggle-govee-sync.sh         # Schaltet Govee-Sync ein/aus
 │   ├── next-wallpaper.sh            # Synchroner Multi-Monitor-Wallpaper-Wechsler
 │   ├── reject-wallpaper.sh          # Verschiebt aktuelles Bild nach _aussortiert/ & wechselt weiter
 │   ├── toggle-inactive-opacity.sh   # Per-Fenster-Transparenz-Toggle (Meta+T)
+│   ├── kwin-effect-slider.sh        # Live-Regler für KWin-Effekte (Blur, Dim, Opacity)
 │   └── restore-kde-backup.sh        # Ein-Klick-Rollback auf Original-KDE-Konfiguration
 ├── plasmoids/
 │   ├── de.dennis.activewindow/      # Plasma 6.8 Active-Window-Pill

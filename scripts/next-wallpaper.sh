@@ -53,4 +53,9 @@ else
   /usr/bin/kde-material-you-colors --file "$SELECTED" --dark --klassy-windeco-outline --konsole-blur --konsole-opacity-dark 25 --titlebar-opacity-override --titlebar-opacity-dark 85 --once-after-change >/dev/null 2>&1 || true
 fi
 
+# 30-Minuten-Timer sauber auf volle 30 Min. zurücksetzen (sofern aktiv)
+if systemctl --user is-active --quiet wallpaper-sync.timer; then
+  systemctl --user restart wallpaper-sync.timer >/dev/null 2>&1 || true
+fi
+
 echo "Sync-Wallpaper gesetzt: $(basename "$SELECTED")"

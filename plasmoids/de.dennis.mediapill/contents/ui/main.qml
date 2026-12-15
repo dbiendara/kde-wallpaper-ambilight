@@ -51,7 +51,9 @@ PlasmoidItem {
                 text: root.displayText
                 elide: Text.ElideRight
                 Layout.maximumWidth: 270
-                font.weight: Font.Medium
+                font.family: "Silkscreen"
+                font.pointSize: 10
+                font.weight: Font.Normal
                 verticalAlignment: Text.AlignVCenter
             }
         }
