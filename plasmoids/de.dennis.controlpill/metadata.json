@@ -1,0 +1,18 @@
+{
+  "KPackageStructure": "Plasma/Applet",
+  "KPlugin": {
+    "Authors": [
+      {
+        "Name": "Dennis"
+      }
+    ],
+    "Category": "System Information",
+    "Description": "Anklickbare Top-Bar-Pill für das Quickshell Control Center (Szenen & Quick-Actions) und den Wallpaper Picker",
+    "Icon": "preferences-desktop-theme",
+    "Id": "de.dennis.controlpill",
+    "License": "MIT",
+    "Name": "Control Center Pill",
+    "Version": "1.0.0"
+  },
+  "X-Plasma-API-Minimum-Version": "6.0"
+}
