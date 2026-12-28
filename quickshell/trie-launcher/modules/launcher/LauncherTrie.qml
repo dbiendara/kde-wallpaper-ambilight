@@ -157,10 +157,11 @@ LauncherStage {
         }
         const v = AppTrie.view(trie, w.node, budget);
         showingFavorites = false;
-        dead = w.matched < w.typed.length || v.rows === 0;
+        const intentSearch = w.typed.trim().length >= 3 && Services.AppRegistry.hasIntentMatch(settledQuery);
+        dead = w.matched < w.typed.length || v.rows === 0 || (intentSearch && v.rows <= 4);
         tree = v;
         if (dead) {
-            const found = w.typed.trim().length > 0 ? Services.AppRegistry.search(settledQuery).slice(0, 12) : [];
+            const found = w.typed.trim().length > 0 ? Services.AppRegistry.search(settledQuery).slice(0, 16) : [];
             grafts = found.map(a => ({
                         kind: "leaf",
                         key: "G" + a.id,

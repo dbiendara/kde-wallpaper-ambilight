@@ -156,23 +156,194 @@ Singleton {
         return words.map(w => /^[A-Za-z0-9_@%+=:,.\/~-]+$/.test(w) ? w : "'" + w.replace(/'/g, "'\\''") + "'").join(" ")
     }
 
-    // ── Search ───────────────────────────────────────────────────────────────
+    // ── Search (Fuzzy + German/English function/intent synonyms) ─────────────
 
-    // The apps that match `query`, best first: a name that starts with it,
-    // then one with a word that does or whose initials spell it ("vlc",
-    // "gc" for Google Chrome), then the name containing it, what the app is
-    // ("browser"), its keywords, its command ("nvim"), its description,
-    // and its letters in order. The apps launched most get a lift. Every
-    // word of the query has to match. No query: all of them, by name.
+    readonly property var _intentSynonyms: ({
+        festplatte: ["disk", "drive", "storage", "partition", "gparted", "filelight", "baobab", "qdirstat", "ncdu", "smart", "volume", "mount", "space", "platz", "speicher", "belegung", "fs", "btrfs", "ssd", "hdd"],
+        speicher: ["disk", "storage", "space", "filelight", "baobab", "qdirstat", "ncdu", "gparted", "partition", "ram", "memory", "drive"],
+        speicherplatz: ["filelight", "baobab", "qdirstat", "ncdu", "disk", "storage", "usage", "space", "gparted", "partition"],
+        partition: ["gparted", "partition", "disk", "drive", "storage", "format", "volume", "fdisk"],
+        laufwerk: ["disk", "drive", "mount", "storage", "partition", "gparted", "usb", "iso"],
+        disk: ["disk", "drive", "storage", "partition", "gparted", "filelight", "baobab", "qdirstat", "ncdu", "smart", "volume"],
+        datei: ["file", "manager", "dolphin", "nautilus", "thunar", "explorer", "folder", "directory"],
+        ordner: ["file", "manager", "dolphin", "nautilus", "thunar", "explorer", "folder", "directory"],
+        explorer: ["file", "manager", "dolphin", "nautilus", "thunar", "folder"],
+        browser: ["browser", "web", "internet", "vivaldi", "firefox", "chrome", "chromium", "brave", "librewolf"],
+        internet: ["browser", "web", "vivaldi", "firefox", "chrome", "chromium", "brave", "network"],
+        bild: ["image", "photo", "picture", "graphics", "digikam", "gimp", "krita", "inkscape", "gwenview", "feh", "imv", "darktable", "viewer", "paint"],
+        foto: ["photo", "image", "picture", "digikam", "darktable", "rawtherapee", "gwenview", "gimp", "camera", "viewer"],
+        grafik: ["graphics", "image", "gimp", "krita", "inkscape", "blender", "vector", "paint", "draw"],
+        malen: ["paint", "draw", "krita", "gimp", "inkscape", "graphics"],
+        zeichnen: ["draw", "paint", "inkscape", "krita", "cad", "vector"],
+        video: ["video", "movie", "media", "player", "mpv", "vlc", "haruna", "obs", "kdenlive", "shotcut", "ffmpeg", "stream", "record"],
+        film: ["video", "movie", "media", "player", "mpv", "vlc", "haruna", "kodi", "jellyfin"],
+        musik: ["music", "audio", "sound", "player", "spotify", "tauon", "elisa", "strawberry", "clementine", "vlc", "mpv"],
+        audio: ["audio", "sound", "music", "volume", "mixer", "pipewire", "pavucontrol", "easyeffects", "qpwgraph", "equalizer", "mic"],
+        sound: ["audio", "sound", "volume", "mixer", "easyeffects", "pavucontrol", "qpwgraph", "pipewire", "equalizer"],
+        lautstaerke: ["volume", "audio", "sound", "mixer", "pavucontrol", "easyeffects", "pipewire"],
+        mail: ["mail", "email", "outlook", "prospect", "thunderbird", "kmail", "kontact", "post", "message"],
+        email: ["mail", "email", "outlook", "prospect", "thunderbird", "kmail", "kontact"],
+        kalender: ["calendar", "outlook", "prospect", "thunderbird", "event", "appointment", "kontact", "korganizer"],
+        chat: ["chat", "message", "messenger", "teams", "discord", "signal", "telegram", "slack", "element", "chatterino", "irc"],
+        nachricht: ["chat", "message", "messenger", "teams", "discord", "signal", "telegram", "mail"],
+        telefon: ["phone", "call", "voip", "sip", "swyx", "teams", "kdeconnect"],
+        anruf: ["phone", "call", "voip", "swyx", "teams", "discord"],
+        notiz: ["note", "notes", "obsidian", "markdown", "journal", "editor", "kate", "kwrite", "todo"],
+        editor: ["editor", "text", "kate", "kwrite", "code", "vscode", "vscodium", "nvim", "neovim", "vim", "obsidian", "antigravity"],
+        code: ["code", "vscode", "vscodium", "ide", "development", "programming", "antigravity", "nvim", "git", "kate"],
+        programmieren: ["development", "ide", "code", "vscode", "antigravity", "git", "cmake", "compiler", "terminal"],
+        terminal: ["terminal", "console", "konsole", "kitty", "alacritty", "foot", "shell", "bash", "zsh", "fish"],
+        konsole: ["terminal", "console", "konsole", "kitty", "alacritty", "shell"],
+        task: ["task", "process", "system", "monitor", "btop", "htop", "ksysguard", "performance", "cpu", "ram", "sensor"],
+        prozess: ["process", "task", "monitor", "btop", "htop", "system", "ksysguard"],
+        leistung: ["monitor", "system", "performance", "btop", "htop", "cpu", "ram", "gpu", "sensor"],
+        cpu: ["monitor", "system", "btop", "htop", "sensor", "cpu", "hardware"],
+        temperatur: ["sensor", "temperature", "hardware", "monitor", "btop", "fan", "cooler"],
+        einstellungen: ["settings", "systemsettings", "control", "config", "preferences", "display", "plasma"],
+        bildschirm: ["display", "screen", "monitor", "settings", "resolution", "xrandr", "kscreen", "brightness"],
+        netzwerk: ["network", "wifi", "wlan", "vpn", "wireguard", "firewall", "ssh", "rdp", "vnc", "wireshark", "nmap", "remmina", "rustdesk"],
+        wlan: ["wifi", "wireless", "network", "nm", "connection"],
+        vpn: ["vpn", "wireguard", "openvpn", "tailscale", "network", "security"],
+        remote: ["remote", "rdp", "vnc", "ssh", "rustdesk", "remmina", "moonlight", "sunshine", "anydesk"],
+        passwort: ["password", "vault", "keepass", "bitwarden", "security", "kwallet", "wallet", "key", "gpg", "kleopatra", "1password"],
+        sicherheit: ["security", "password", "firewall", "gpg", "kleopatra", "keepass", "bitwarden", "vpn", "antivirus"],
+        drucker: ["print", "printer", "cups", "scan", "scanner", "pdf", "document"],
+        scanner: ["scan", "scanner", "skanlite", "skanpage", "xsane", "document", "ocr", "pdf"],
+        pdf: ["pdf", "document", "okular", "evince", "viewer", "office", "print", "stirling"],
+        dokument: ["document", "pdf", "office", "libreoffice", "writer", "okular", "notes", "obsidian"],
+        buero: ["office", "libreoffice", "calc", "writer", "impress", "pdf", "document", "mail"],
+        tabelle: ["spreadsheet", "calc", "excel", "libreoffice", "csv", "office"],
+        archiv: ["archive", "zip", "rar", "7z", "tar", "ark", "compress", "extract", "file-roller"],
+        zip: ["archive", "zip", "rar", "7z", "tar", "ark", "compress", "extract"],
+        entpacken: ["archive", "zip", "rar", "7z", "tar", "ark", "extract"],
+        spiel: ["game", "gaming", "steam", "heroic", "lutris", "retroarch", "wine", "proton", "bottles", "emulator"],
+        zocken: ["game", "gaming", "steam", "heroic", "lutris", "retroarch", "bottles"],
+        update: ["update", "upgrade", "package", "software", "discover", "octopi", "pamac", "cachy", "flatpak", "install"],
+        software: ["software", "package", "install", "store", "discover", "octopi", "pamac", "flatpak", "app"],
+        rgb: ["rgb", "openrgb", "light", "color", "calibrator", "govee", "ambilight", "led", "fan"],
+        licht: ["light", "rgb", "openrgb", "govee", "ambilight", "brightness", "color"],
+        wallpaper: ["wallpaper", "background", "hintergrund", "wonderwall", "theme", "picker", "gallery"],
+        hintergrund: ["wallpaper", "background", "wonderwall", "theme", "picker", "gallery"],
+        farbe: ["color", "colour", "palette", "calibrator", "picker", "theme", "rgb"],
+        screenshot: ["screenshot", "spectacle", "flameshot", "capture", "record", "screen", "obs"],
+        bildschirmfoto: ["screenshot", "spectacle", "flameshot", "capture", "screen"],
+        aufnahme: ["record", "obs", "audio", "video", "screen", "capture", "screencast", "mic"],
+        backup: ["backup", "snapshot", "timeshift", "restore", "btrfs", "sync", "rclone", "clone"],
+        sicherung: ["backup", "snapshot", "timeshift", "restore", "btrfs", "sync"],
+        cad: ["cad", "3d", "blender", "freecad", "solidcraft", "orca", "prusa", "bambu", "cura", "slicer", "stl"],
+        slicer: ["slicer", "3d", "orca", "prusa", "bambu", "cura", "print", "stl"],
+        vm: ["virtual", "vm", "qemu", "kvm", "virt", "virtualbox", "docker", "podman", "container", "distrobox"],
+        docker: ["docker", "podman", "container", "portainer", "virtual", "compose"],
+        rechner: ["calculator", "kcalc", "calc", "math", "converter"],
+        uhr: ["clock", "timer", "alarm", "stopwatch", "time"],
+        wetter: ["weather", "forecast", "temperature"],
+        bluetooth: ["bluetooth", "bt", "wireless", "device", "audio", "headset"],
+        usb: ["usb", "flash", "iso", "etcher", "ventoy", "imagewriter", "disk", "device", "boot"],
+        iso: ["iso", "usb", "flash", "etcher", "ventoy", "imagewriter", "boot", "disk"],
+        kamera: ["camera", "webcam", "cheese", "kamoso", "photo", "video", "obs"],
+        handy: ["phone", "mobile", "android", "ios", "iphone", "kdeconnect", "cydia", "adb", "scrcpy"],
+        iphone: ["ios", "iphone", "apple", "cydia", "impactor", "sideload", "mobile", "phone"],
+        ki: ["ai", "llm", "ollama", "assistant", "antigravity", "chat", "claude", "gemini"],
+        ai: ["ai", "llm", "ollama", "assistant", "antigravity", "chat", "claude", "gemini"],
+        suche: ["search", "find", "launcher", "vicinae", "krunner", "everything", "file"]
+    })
+
+    // Normalize German umlauts & punctuation for forgiving matching
+    function _normDe(s) {
+        return String(s ?? "")
+            .toLowerCase()
+            .replace(/ä/g, "ae")
+            .replace(/ö/g, "oe")
+            .replace(/ü/g, "ue")
+            .replace(/ß/g, "ss")
+    }
+
+    // Expand a query token via prefix-matching against the synonym table
+    function _expandIntents(t) {
+        const out = []
+        const seen = ({})
+        const tn = _normDe(t)
+        if (tn.length < 3)
+            return out
+        for (const key in _intentSynonyms) {
+            if (key === tn || key.startsWith(tn) || (tn.length >= 4 && tn.startsWith(key))) {
+                for (const syn of _intentSynonyms[key]) {
+                    if (!seen[syn]) {
+                        seen[syn] = true
+                        out.push(syn)
+                    }
+                }
+            }
+        }
+        return out
+    }
+
+    // Fast Damerau-Levenshtein edit distance (with early cutoff at maxD)
+    function _editDist(a, b, maxD) {
+        const la = a.length
+        const lb = b.length
+        if (Math.abs(la - lb) > maxD)
+            return maxD + 1
+        const dp = new Array(la + 1)
+        for (let i = 0; i <= la; i++) {
+            dp[i] = new Array(lb + 1)
+            dp[i][0] = i
+        }
+        for (let j = 0; j <= lb; j++)
+            dp[0][j] = j
+        for (let i = 1; i <= la; i++) {
+            let rowMin = maxD + 1
+            for (let j = 1; j <= lb; j++) {
+                const cost = a[i - 1] === b[j - 1] ? 0 : 1
+                let v = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + cost)
+                if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1])
+                    v = Math.min(v, dp[i - 2][j - 2] + cost)
+                dp[i][j] = v
+                if (v < rowMin)
+                    rowMin = v
+            }
+            if (rowMin > maxD)
+                return maxD + 1
+        }
+        return dp[la][lb]
+    }
+
+    function _fuzzyWordScore(word, t) {
+        if (!word || t.length < 3)
+            return 0
+        const maxD = t.length <= 4 ? 1 : 2
+        // Check whole word and same-length prefix (handles missing/swapped letters while typing)
+        const dFull = _editDist(word, t, maxD)
+        if (dFull <= maxD)
+            return 260 - dFull * 70
+        if (word.length > t.length + 1) {
+            const dPre = _editDist(word.slice(0, t.length), t, maxD)
+            if (dPre <= maxD)
+                return 220 - dPre * 70
+        }
+        return 0
+    }
+
+    // Whether `query` triggers any built-in DE/EN function synonym
+    function hasIntentMatch(query) {
+        const terms = String(query ?? "").trim().split(/\s+/).filter(t => t.length >= 3)
+        return terms.some(t => _expandIntents(t).length > 0)
+    }
+
+    // The apps that match `query`, best first: exact/prefix/word/initials/
+    // generic/keywords/exec/categories/comment, then German/English function
+    // synonyms (e.g. "festplatte" → GParted, Filelight, Disks…), then
+    // Damerau-Levenshtein typo tolerance, then subsequence.
     function search(query) {
-        const terms = String(query ?? "").trim().toLowerCase().split(/\s+/).filter(t => t.length > 0)
-        if (terms.length === 0)
+        const rawTerms = String(query ?? "").trim().toLowerCase().split(/\s+/).filter(t => t.length > 0)
+        if (rawTerms.length === 0)
             return apps
 
         const scored = []
         for (const app of apps) {
             let total = 0
-            for (const t of terms) {
+            for (const rt of rawTerms) {
+                const t = _normDe(rt)
                 const s = _score(app, t)
                 if (s <= 0) {
                     total = 0
@@ -187,13 +358,13 @@ Singleton {
         return scored.map(s => s.app)
     }
 
-    function _score(app, t) {
-        const name = app._name
+    function _scoreDirect(app, t) {
+        const name = app._nameNorm
         if (name === t)
             return 1000
         if (name.startsWith(t))
             return 900 - name.length
-        const word = app._words.findIndex(w => w.startsWith(t))
+        const word = app._wordsNorm.findIndex(w => w.startsWith(t))
         if (word > 0)
             return 700 - word * 10
         if (t.length > 1 && app._initials.startsWith(t))
@@ -201,15 +372,46 @@ Singleton {
         const at = name.indexOf(t)
         if (at > 0)
             return 500 - at
-        if (app._generic.includes(t))
-            return 400
-        if (app._keywords.some(k => k.startsWith(t)))
-            return 380
+        if (app._genericNorm.includes(t))
+            return 420
+        if (app._keywordsNorm.some(k => k.includes(t)))
+            return 390
         if (app._exec.includes(t))
-            return 300
-        if (t.length > 2 && app._comment.includes(t))
-            return 200
+            return 310
+        if (t.length > 2 && app._categoriesNorm.includes(t))
+            return 270
+        if (t.length > 2 && app._commentNorm.includes(t))
+            return 250
+        // Typo-tolerant fuzzy match on name words & keywords
+        let bestFuzz = 0
+        for (const w of app._wordsNorm) {
+            const fs = _fuzzyWordScore(w, t)
+            if (fs > bestFuzz)
+                bestFuzz = fs
+        }
+        if (bestFuzz > 0)
+            return bestFuzz
         return _subsequence(name, t)
+    }
+
+    function _score(app, t) {
+        let best = _scoreDirect(app, t)
+        // Function / intent synonyms (DE ↔ EN)
+        const syns = _expandIntents(t)
+        if (syns.length > 0) {
+            const hay = app._intentHay
+            let hits = 0
+            for (const syn of syns) {
+                if (hay.includes(syn))
+                    hits++
+            }
+            if (hits > 0) {
+                const synScore = 360 + Math.min(180, hits * 35)
+                if (synScore > best)
+                    best = synScore
+            }
+        }
+        return best
     }
 
     // Letters in order, the closer together the better ("fm" in "EZ File
@@ -455,12 +657,27 @@ Singleton {
                 })),
                 // For search().
                 _name: e.name.toLowerCase(),
+                _nameNorm: _normDe(e.name),
                 _words: words,
+                _wordsNorm: words.map(w => _normDe(w)),
                 _initials: words.map(w => w[0]).join(""),
                 _generic: (e.genericName || "").toLowerCase(),
+                _genericNorm: _normDe(e.genericName || ""),
                 _keywords: e.keywords.map(k => k.toLowerCase()),
+                _keywordsNorm: e.keywords.map(k => _normDe(k)),
+                _categoriesNorm: _normDe((e.categories || []).join(" ")),
                 _exec: (e.id + " " + e.command.map(w => w.replace(/^.*\//, "")).join(" ")).toLowerCase(),
-                _comment: (e.comment || "").toLowerCase()
+                _comment: (e.comment || "").toLowerCase(),
+                _commentNorm: _normDe(e.comment || ""),
+                _intentHay: _normDe([
+                    e.name || "",
+                    e.id || "",
+                    e.genericName || "",
+                    e.comment || "",
+                    (e.keywords || []).join(" "),
+                    (e.categories || []).join(" "),
+                    e.command.map(w => w.replace(/^.*\//, "")).join(" ")
+                ].join(" "))
             })
 
             if (e.startupClass)
