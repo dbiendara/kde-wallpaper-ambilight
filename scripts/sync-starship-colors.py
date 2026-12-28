@@ -733,12 +733,73 @@ def sync_midikontrol_osd(
         os.replace(tmp, MIDIKONTROL_OSD_THEME_FILE)
 
         if shutil.which("quickshell"):
-            for qs_cfg in ("midikontrol-osd", "wallpaper-picker", "control-drawer"):
+            for qs_cfg in ("midikontrol-osd", "wallpaper-picker", "control-drawer", "trie-launcher"):
                 subprocess.run(
                     ["quickshell", "ipc", "-c", qs_cfg, "call", "osd", "reloadTheme"],
                     stdout=subprocess.DEVNULL,
                     stderr=subprocess.DEVNULL,
                     timeout=1,
+                )
+    except Exception:
+        pass
+
+
+def sync_kando_theme(
+    accent: str,
+    focus: str,
+    bright_text: str,
+    p_hex: str,
+) -> None:
+    """Synchronisiert Kandos 'neon-lights' Theme live mit Material-You-Farben."""
+    cfg_path = Path.home() / ".config" / "kando" / "config.json"
+    if not cfg_path.exists():
+        return
+
+    def _to_rgb(h: str) -> tuple[int, int, int]:
+        s = h.lstrip("#")
+        return int(s[0:2], 16), int(s[2:4], 16), int(s[4:6], 16)
+
+    try:
+        cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+        glow_r, glow_g, glow_b = _to_rgb(focus)
+        conn_hex = mix_hex(focus, bright_text, 0.35)
+        conn_r, conn_g, conn_b = _to_rgb(conn_hex)
+        sep_r, sep_g, sep_b = _to_rgb(bright_text)
+        wedge_hex = mix_hex(p_hex, accent, 0.45)
+        wedge_r, wedge_g, wedge_b = _to_rgb(wedge_hex)
+
+        neon_colors = {
+            "glow-color": f"rgb({glow_r} {glow_g} {glow_b} / 0.85)",
+            "connector-color": f"rgb({conn_r} {conn_g} {conn_b} / 0.80)",
+            "separator-color": f"rgb({sep_r} {sep_g} {sep_b} / 0.22)",
+            "wedge-color": f"rgb({wedge_r} {wedge_g} {wedge_b} / 0.14)",
+        }
+
+        cfg["menuTheme"] = "neon-lights"
+        cfg["darkMenuTheme"] = "neon-lights"
+        for key in ("menuThemeColors", "darkMenuThemeColors"):
+            existing = cfg.get(key)
+            if not isinstance(existing, dict):
+                existing = {}
+            existing["neon-lights"] = neon_colors
+            cfg[key] = existing
+
+        tmp = cfg_path.with_suffix(".json.tmp")
+        tmp.write_text(json.dumps(cfg, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        os.replace(tmp, cfg_path)
+
+        if shutil.which("kando"):
+            res = subprocess.run(
+                ["pgrep", "-x", "kando"],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+            if res.returncode == 0:
+                subprocess.run(
+                    ["kando", "--reload-menu-theme"],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    timeout=2,
                 )
     except Exception:
         pass
@@ -1472,6 +1533,12 @@ def main() -> None:
             accent=accent,
             focus=focus,
             negative=negative,
+            p_hex=obs_p_hex,
+        )
+        sync_kando_theme(
+            accent=accent,
+            focus=focus,
+            bright_text=bright_text,
             p_hex=obs_p_hex,
         )
         sync_btop(

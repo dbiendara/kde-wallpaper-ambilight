@@ -1,0 +1,177 @@
+"$schema" = 'https://starship.rs/config-schema.json'
+
+# Solarized Dark - Floating Pills & Fill-Line Theme
+palette = "material_you"
+add_newline = true
+
+format = """
+[](cyan)$os$username[](cyan) \
+[](blue)$directory[](blue)\
+$git_branch\
+$git_status\
+$c\
+$rust\
+$golang\
+$nodejs\
+$python\
+$dotnet\
+$docker_context\
+$cmd_duration\
+$fill\
+$jobs\
+$status\
+$time\
+$line_break\
+$character"""
+
+[palettes.solarized_dark]
+base03 = "#002b36"
+base02 = "#073642"
+base01 = "#586e75"
+base00 = "#657b83"
+base0 = "#839496"
+base1 = "#93a1a1"
+base2 = "#eee8d5"
+base3 = "#fdf6e3"
+yellow = "#b58900"
+orange = "#cb4b16"
+red = "#dc322f"
+magenta = "#d33682"
+violet = "#6c71c4"
+blue = "#268bd2"
+cyan = "#2aa198"
+green = "#859900"
+
+[fill]
+symbol = "─"
+style = "fg:base01"
+
+[os]
+disabled = false
+style = "bg:cyan fg:base03 bold"
+format = "[$symbol ]($style)"
+
+[os.symbols]
+Arch = "󰣇"
+CachyOS = "󰣇"
+Debian = "󰣚"
+Fedora = "󰣛"
+Linux = "󰌽"
+Macos = "󰀵"
+Ubuntu = "󰕈"
+Windows = "󰍲"
+
+[username]
+show_always = true
+style_user = "bg:cyan fg:base03 bold"
+style_root = "bg:red fg:base3 bold"
+format = "[$user]($style)"
+
+[directory]
+style = "bg:blue fg:base3 bold"
+format = "[󰉋 $path]($style)"
+truncation_length = 0
+truncate_to_repo = false
+read_only = " 󰌾"
+read_only_style = "bg:blue fg:yellow"
+
+[git_branch]
+symbol = ""
+style = "bg:green fg:base03 bold"
+format = " [](green)[$symbol $branch]($style)[](green)"
+
+[git_status]
+style = "bg:yellow fg:base03 bold"
+format = "([ ](yellow)[$all_status$ahead_behind]($style)[](yellow))"
+conflicted = "=$count"
+ahead = "⇡$count"
+behind = "⇣$count"
+diverged = "⇕⇡$count⇣$count"
+untracked = "?$count"
+stashed = "*$count"
+modified = "!$count"
+staged = "+$count"
+renamed = "»$count"
+deleted = "✘$count"
+
+[c]
+symbol = ""
+style = "fg:blue"
+format = " [ $symbol ($version) ]($style)"
+
+[rust]
+symbol = ""
+style = "fg:orange"
+format = " [ $symbol ($version) ]($style)"
+
+[golang]
+symbol = ""
+style = "fg:cyan"
+format = " [ $symbol ($version) ]($style)"
+
+[nodejs]
+symbol = ""
+style = "fg:green"
+format = " [ $symbol ($version) ]($style)"
+
+[python]
+symbol = ""
+style = "fg:yellow"
+format = " [ $symbol ($version)( ($virtualenv)) ]($style)"
+
+[dotnet]
+symbol = ""
+style = "fg:violet"
+format = " [ $symbol ($version) ]($style)"
+
+[docker_context]
+symbol = ""
+style = "fg:blue"
+format = " [ $symbol $context ]($style)"
+
+[cmd_duration]
+min_time = 2000
+style = "fg:yellow italic"
+format = " [󱎫 $duration]($style)"
+
+[jobs]
+symbol = "󰒓"
+style = "bg:orange fg:base03 bold"
+format = "[](orange)[$symbol $number]($style)[](orange) "
+
+[status]
+disabled = false
+style = "bg:red fg:base3 bold"
+symbol = "✘"
+format = "[](red)[$symbol $status]($style)[](red) "
+
+[time]
+disabled = false
+time_format = "%H:%M"
+style = "bg:violet fg:base3 bold"
+format = "[](violet)[󰥔 $time]($style)[](violet)"
+
+[character]
+success_symbol = "[❯](bold green)"
+error_symbol = "[❯](bold red)"
+vimcmd_symbol = "[❮](bold magenta)"
+
+# BEGIN MATERIAL_YOU_PALETTE (auto-updated by kde-material-you-colors)
+[palettes.material_you]
+base03 = "#151b16"
+base02 = "#202820"
+base01 = "#47594a"
+base00 = "#47594a"
+base0 = "#a5ada3"
+base1 = "#a5ada3"
+base2 = "#e8eae8"
+base3 = "#e8eae8"
+cyan = "#a6cdab"
+blue = "#5a705d"
+violet = "#415142"
+green = "#32B464"
+yellow = "#FA9A24"
+orange = "#FA9A24"
+red = "#FF7352"
+magenta = "#45A8D2"
+# END MATERIAL_YOU_PALETTE

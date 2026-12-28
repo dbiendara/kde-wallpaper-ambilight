@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Wallpaper Picker
+GenericName=Wallpaper-Galerie (Radial Wedge)
+Comment=Visuelle Material-You Wallpaper-Galerie mit Radial-Wedge-Fächer, Farb-Spektrum und Favoriten
+Exec=/home/dennis/scripts/toggle-wallpaper-picker.sh
+Icon=preferences-desktop-wallpaper
+Terminal=false
+Categories=Utility;DesktopSettings;
+Keywords=wallpaper;hintergrund;radial;wedge;fan;galerie;theme;material;quickshell;
+X-KDE-Shortcuts=Meta+Shift+W

@@ -1047,6 +1047,7 @@ def apply_wallpaper_to_openrgb(
     brightness_scale: float | None = None,
     wallpaper_path: Path | str | None = None,
     force_mode: bool = True,
+    min_controllers: int = 6,
 ) -> bool:
     """High-Level-Einstiegspunkt für sync-starship-colors.py (Boot-Retry + Screensaver-Dimming).
 
@@ -1064,7 +1065,9 @@ def apply_wallpaper_to_openrgb(
         for attempt in range(max_attempts):
             try:
                 ctrls = client.connect(timeout=1.5)
-                if len(ctrls) >= 5:
+                if len(ctrls) >= min_controllers:
+                    break
+                if wait_for_boot and attempt >= 15 and len(ctrls) >= 4:
                     break
             except Exception:
                 client.close()
@@ -1072,6 +1075,8 @@ def apply_wallpaper_to_openrgb(
                 waited = True
                 time.sleep(1.0)
 
+        if not wait_for_boot and len(client.controllers) < min_controllers:
+            return False
         if len(client.controllers) < 1:
             return False
 

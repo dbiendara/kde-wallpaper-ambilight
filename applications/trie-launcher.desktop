@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Trie App Launcher
+Comment=Verzweigender Node-Graph App-Launcher (Quickshell)
+Exec=/home/dennis/scripts/toggle-trie-launcher.sh
+Icon=system-search
+Terminal=false
+Categories=Utility;
+StartupNotify=false
+X-KDE-Shortcuts=Alt+Space

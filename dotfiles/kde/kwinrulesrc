@@ -1,0 +1,114 @@
+[General]
+Order=agy-voice-overlay,pin-opaque-8dde6d9e1f,d90d8285-4b7c-4a78-b782-6a00d68609d6,cf236165-66e0-49a9-ac92-8c6d811bf3bc,e8eca5bc-872f-41c7-8e3a-07273da54693,ddf0a068-2531-406c-9b48-bac9ea29eea4,hyprland-noborder-normal,video-opacity-titles,video-opacity-players,antigravity-glass-opacity,hyprland-inactive-opacity
+
+[agy-voice-overlay]
+Description=Antigravity Voice Overlay (floating, centered, always on top)
+above=true
+aboverule=2
+decorationpolicy=none
+decorationpolicyrule=2
+opacityactive=94
+opacityactiverule=2
+opacityinactive=88
+opacityinactiverule=2
+placement=4
+placementrule=3
+size=900,560
+sizerule=3
+skippager=true
+skippagerrule=2
+skiptaskbar=true
+skiptaskbarrule=2
+wmclass=agy-voice-overlay
+wmclassmatch=2
+
+[antigravity-glass-opacity]
+Description=Antigravity: 92% aktiv, 78% inaktiv (Glas-Look)
+opacityactive=92
+opacityactiverule=2
+opacityinactive=78
+opacityinactiverule=2
+wmclass=antigravity
+wmclassmatch=2
+
+[cf236165-66e0-49a9-ac92-8c6d811bf3bc]
+Description=Programm-Einstellungen für xfreerdp
+acceptfocus=true
+acceptfocusrule=2
+clientmachine=localhost
+fpplevel=3
+fpplevelrule=2
+fsplevelrule=2
+wmclass=xfreerdp
+wmclassmatch=1
+
+[d90d8285-4b7c-4a78-b782-6a00d68609d6]
+Description=Programm-Einstellungen für org.corectrl.CoreCtrl
+minimize=true
+minimizerule=3
+wmclass=corectrl org.corectrl.CoreCtrl
+wmclasscomplete=true
+wmclassmatch=1
+
+[ddf0a068-2531-406c-9b48-bac9ea29eea4]
+Description=Programm-Einstellungen für com.chatterino.chatterino
+minimize=true
+minimizerule=3
+opacityactive=95
+opacityactiverule=2
+opacityinactive=71
+opacityinactiverule=2
+size=1205,1191
+sizerule=3
+wmclass=chatterino com.chatterino.chatterino
+wmclasscomplete=true
+wmclassmatch=1
+
+[e8eca5bc-872f-41c7-8e3a-07273da54693]
+Description=Programm-Einstellungen für com-sonicwall-NetExtender
+clientmachine=localhost
+placement=6
+placementrule=2
+wmclass=com-sonicwall-NetExtender
+wmclassmatch=1
+
+[hyprland-inactive-opacity]
+Description=Hyprland-Look: Inaktive normale Fenster 78 % transparent
+opacityinactive=71
+opacityinactiverule=2
+types=1
+
+[hyprland-noborder-normal]
+Description=Hyprland-Look: Keine Titelleiste für normale Fenster
+decorationpolicy=none
+decorationpolicyrule=3
+types=1
+
+[pin-opaque-8dde6d9e1f]
+Description=Blickdicht & hell fixiert: FreeRDP: 172.22.4.83
+above=true
+aboverule=2
+opacityinactive=100
+opacityinactiverule=2
+title=FreeRDP: 172.22.4.83
+titlematch=1
+wmclass=xfreerdp
+wmclassmatch=1
+
+[video-opacity-players]
+Description=Video-Player (mpv, vlc, haruna, obs) immer 100% blickdicht & hell
+above=true
+aboverule=2
+opacityinactive=100
+opacityinactiverule=2
+wmclass=^(mpv|vlc|celluloid|haruna|com\\.obsproject\\.Studio|obs)$
+wmclassmatch=3
+
+[video-opacity-titles]
+Description=Video-Streams (YouTube, Twitch, etc.) immer 100% blickdicht & hell
+above=true
+aboverule=2
+opacityinactive=100
+opacityinactiverule=2
+title=YouTube|Twitch|Netflix|Prime Video|Disney\\+|Plex|Jellyfin|Crunchyroll|Kick
+titlematch=3

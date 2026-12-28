@@ -1,0 +1,14 @@
+{
+  "background": "#121315",
+  "error": "#ffb4ab",
+  "inverse_on_surface": "#303032",
+  "on_surface": "#e3e2e4",
+  "on_surface_variant": "#c3c7cd",
+  "outline": "#8d9197",
+  "primary": "#b1c9e3",
+  "scrim": "#000000",
+  "secondary": "#bfc7d3",
+  "surface": "#121315",
+  "surface_container_highest": "#343536",
+  "tertiary": "#dabdde"
+}

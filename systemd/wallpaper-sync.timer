@@ -2,8 +2,7 @@
 Description=Change KDE Wallpaper synchronously every 30 minutes
 
 [Timer]
-OnBootSec=30min
-OnUnitActiveSec=30min
+OnActiveSec=30min
 Persistent=false
 
 [Install]

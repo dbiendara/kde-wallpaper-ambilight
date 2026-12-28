@@ -15,27 +15,59 @@ Ein modulares Skript- & Plasmoid-Bundle für **KDE Plasma 6 (Wayland / CachyOS)*
 
 ```text
 ├── scripts/
-│   ├── sync-starship-colors.py      # OpenRGB/Govee Spatial 2D Ambilight + Starship + Fastfetch + Vivaldi/Obsidian/Spotify/btop/cava/SDDM
+│   ├── sync-starship-colors.py      # OpenRGB/Govee Spatial 2D Ambilight + Starship + Fastfetch + Vivaldi/Obsidian/Spotify/btop/cava/SDDM + Quickshell Live-Reload
 │   ├── openrgb_calibration.py       # Zero-Dependency OpenRGB TCP SDK Client & Per-Ausgang-Kalibrierung (inkl. Standby Direct-Mode-Fix)
 │   ├── openrgb-calibrator.py        # Lokale Web-UI zur Live-Farb- & Zonen-Kalibrierung (OpenRGB + Govee)
 │   ├── openrgb-calibrator-ui.html   # Frontend für den Live-Farbkalibrator
 │   ├── govee_lan.py                 # Lokaler Govee LAN-UDP-Client (15-Segment ptReal)
 │   ├── sync-govee-bars.py           # Sync-Wrapper für Govee Schreibtisch-Bars
 │   ├── toggle-govee-sync.sh         # Schaltet Govee-Sync ein/aus
+│   ├── toggle-trie-launcher.sh      # Togglet den Quickshell Trie App-Launcher (Alt+Space / Desktop-Mittelklick)
+│   ├── toggle-wallpaper-picker.sh   # Togglet den Quickshell Radial-Wedge Wallpaper-Picker (Meta+Shift+W)
+│   ├── wallpaper-picker-index.py    # Thumbnail-, Farb-Swatch- & Aussortier-Index für den Wallpaper-Picker
 │   ├── next-wallpaper.sh            # Synchroner Multi-Monitor-Wallpaper-Wechsler
 │   ├── reject-wallpaper.sh          # Verschiebt aktuelles Bild nach _aussortiert/ & wechselt weiter
 │   ├── toggle-inactive-opacity.sh   # Per-Fenster-Transparenz-Toggle (Meta+T)
 │   ├── kwin-effect-slider.sh        # Live-Regler für KWin-Effekte (Blur, Dim, Opacity)
 │   └── restore-kde-backup.sh        # Ein-Klick-Rollback auf Original-KDE-Konfiguration
+├── quickshell/
+│   ├── trie-launcher/               # Node-Graph / Trie App-Launcher (Favoriten-Start, Strg+F, Live Material You)
+│   ├── wallpaper-picker/            # Vollbild Radial-Wedge / Fan Wallpaper-Picker (FanWedge/FanHub/SpectrumRibbon + Shader)
+│   ├── control-drawer/              # All-in-One Quickshell Control Center + Glass-OSD
+│   └── screensaver/                 # Idle-Bildschirmschoner mit OpenRGB- & Govee-Dimming
+├── plasma-plugins/
+│   └── kando-middleclick/           # KWin/Plasma ContainmentActions-Plugin (Desktop-Mittelklick → Trie-Launcher)
 ├── plasmoids/
 │   ├── de.dennis.activewindow/      # Plasma 6.8 Active-Window-Pill
 │   └── de.dennis.mediapill/         # Plasma 6.8 MPRIS Media-Pill (Play/Pause, Scroll, Auto-Hide)
+├── applications/
+│   ├── trie-launcher.desktop        # Alt+Space
+│   ├── vicinae-toggle.desktop       # Meta+Space
+│   ├── wallpaper-picker.desktop     # Meta+Shift+W
+│   └── next-wallpaper.desktop
+├── dotfiles/
+│   ├── starship.toml
+│   ├── fastfetch/
+│   ├── cava/config
+│   ├── btop/btop.conf
+│   ├── kde-material-you-colors/config.conf
+│   └── kde/                         # kwinrc, kwinrulesrc, kglobalshortcutsrc, plasma-org.kde.plasma.desktop-appletsrc
 ├── systemd/
 │   ├── kde-material-you-colors.service
+│   ├── trie-launcher.service
+│   ├── wallpaper-picker.service
+│   ├── control-drawer.service
+│   ├── screensaver.service
 │   ├── wallpaper-sync.service
 │   └── wallpaper-sync.timer
 └── kde-material-you-colors.conf     # Beispiel-Config inkl. on_change_hook
 ```
+
+### ⌨️ Wichtige Launcher- & Wallpaper-Shortcuts
+* **`Alt + Space`** (oder Mittelklick auf den Desktop): **Trie App Launcher** (startet auf Favoriten, `Strg + F` oder `★` togglet Favorit)
+* **`Meta + Space`**: **Vicinae**
+* **`Meta + Shift + W`**: **Wallpaper Picker** (Radial Wedge / Fan, `F` Favorit, `S` Sortieren, `R` Zufall, `Entf` Aussortieren)
+* **`Meta + T`**: Per-Fenster Blickdicht & Hell umschalten
 
 ---
 

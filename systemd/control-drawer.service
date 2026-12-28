@@ -1,0 +1,14 @@
+[Unit]
+Description=Quickshell Smart-Home Control Drawer & Material-You Glass OSD
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/quickshell -c control-drawer
+Restart=on-failure
+RestartSec=3
+Environment=XDG_RUNTIME_DIR=%t
+
+[Install]
+WantedBy=graphical-session.target

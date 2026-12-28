@@ -1,0 +1,58 @@
+{
+    "$schema": "https://github.com/fastfetch-cli/fastfetch/raw/dev/doc/json_schema.json",
+    "logo": {
+        "type": "builtin",
+        "color": {
+            "1": "38;2;166;205;171",
+            "2": "38;2;166;205;171",
+            "3": "38;2;195;218;198"
+        }
+    },
+    "display": {
+        "color": {
+            "keys": "38;2;166;205;171",
+            "title": "38;2;195;218;198",
+            "output": "38;2;232;234;232",
+            "separator": "38;2;71;89;74"
+        }
+    },
+    "modules": [
+        "title",
+        "separator",
+        "os",
+        {
+            "type": "command",
+            "key": "OS Age",
+            "text": "echo \"$(( ($(date +%s) - $(date -d \"$(sed -n '1s/^\\[\\([^]]*\\)\\].*/\\1/p' /var/log/pacman.log)\" +%s)) / 86400 )) days\""
+        },
+        "host",
+        "kernel",
+        "uptime",
+        {
+            "type": "packages",
+            "format": "{pacman} (pacman), {flatpak-all} (flatpak), {appimage} (appimage)"
+        },
+        "shell",
+        "display",
+        "de",
+        "wm",
+        "wmtheme",
+        "theme",
+        "icons",
+        "font",
+        "cursor",
+        "terminal",
+        "terminalfont",
+        "cpu",
+        "gpu",
+        "memory",
+        "swap",
+        "disk",
+        "localip",
+        "battery",
+        "poweradapter",
+        "locale",
+        "break",
+        "colors"
+    ]
+}

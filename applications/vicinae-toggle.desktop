@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Vicinae Toggle
+Comment=Vicinae öffnen/schließen
+Exec=vicinae toggle
+Icon=vicinae
+Terminal=false
+NoDisplay=true
+StartupNotify=false
+X-KDE-Shortcuts=Meta+Space

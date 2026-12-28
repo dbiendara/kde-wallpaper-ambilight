@@ -1,0 +1,16 @@
+{
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Dennis"
+            }
+        ],
+        "Description": "Opens Kando pie menu on desktop middle-click",
+        "Icon": "applications-all",
+        "Id": "de.dennis.kandomiddleclick",
+        "License": "MIT",
+        "Name": "Kando Pie Menu",
+        "Version": "1.0"
+    },
+    "X-Plasma-HasContextualActions": true
+}

@@ -2,6 +2,7 @@
 Description=KDE Material You Colors (Dynamic Wallpaper Palette)
 After=plasma-plasmashell.service
 PartOf=graphical-session.target
+StartLimitIntervalSec=0
 
 [Service]
 Type=simple

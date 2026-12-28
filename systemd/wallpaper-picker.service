@@ -1,0 +1,14 @@
+[Unit]
+Description=Quickshell Wallpaper-Carousel-Picker
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/quickshell -c wallpaper-picker
+Restart=on-failure
+RestartSec=3
+Environment=XDG_RUNTIME_DIR=%t
+
+[Install]
+WantedBy=graphical-session.target

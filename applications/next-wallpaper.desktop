@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Nächstes Wallpaper
+Comment=Wechselt das Hintergrundbild synchron auf allen 3 Monitoren und passt die Material-You-Farben an
+Exec=/home/dennis/scripts/next-wallpaper.sh
+Icon=preferences-desktop-wallpaper
+Terminal=false
+Categories=Utility;
+Keywords=wallpaper;hintergrund;theme;farbe;
