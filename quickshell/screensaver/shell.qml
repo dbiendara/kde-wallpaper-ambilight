@@ -116,11 +116,15 @@ ShellRoot {
         root.active = true;
         root.graceActive = true;
         graceTimer.restart();
+        wallpaperCycleTimer.interval = 10000;
+        wallpaperCycleTimer.restart();
         openrgbDimProc.running = true;
     }
 
     function deactivate() {
         if (!root.active) return;
+        wallpaperCycleTimer.stop();
+        root.stopFanCycle();
         root.active = false;
         root.graceActive = false;
         graceTimer.stop();
@@ -140,6 +144,264 @@ ShellRoot {
         running: root.active
         repeat: true
         onTriggered: root.now = new Date()
+    }
+
+    // Hintergrundbild alle 3 Minuten direkt im Bildschirmschoner mit Radial-Wedge-Animation wechseln
+    property var wpItems: []
+    property bool fanActive: false
+    property real fanPos: 0
+    property int fanCurrentIdx: 0
+    property int fanStartIdx: 0
+    property int fanTargetIdx: -1
+    property real fanScrollT: 0
+    property int fanHeadMs: 160
+    property int fanMidMs: 1200
+    property int fanTailMs: 1200
+    property real fanFold: 0
+    property real fanOpen: 0
+    property real fanDeal: 0
+    property real fanHubFracX: 1.0
+    property real fanHubFracY: 0.5
+    property color fanAccent: root.accentColor
+
+    readonly property var primaryScreen: {
+        const screens = Quickshell.screens;
+        if (!screens || screens.length === 0) return null;
+        let best = screens[0];
+        for (let i = 1; i < screens.length; i++) {
+            const s = screens[i];
+            if (s && (!best || (s.width > s.height && (best.width <= best.height || s.width > best.width)))) {
+                best = s;
+            }
+        }
+        return best;
+    }
+
+    readonly property var fanActiveItem: (wpItems.length > 0 && fanCurrentIdx >= 0 && fanCurrentIdx < wpItems.length)
+        ? wpItems[fanCurrentIdx] : null
+    readonly property color fanTargetAccent: {
+        if (fanActiveItem && fanActiveItem.swatches && fanActiveItem.swatches.length > 0 && fanActiveItem.swatches[0]) {
+            return Qt.color(fanActiveItem.swatches[0]);
+        }
+        return root.accentColor;
+    }
+    onFanTargetAccentChanged: root.fanAccent = root.fanTargetAccent
+    Behavior on fanAccent { ColorAnimation { duration: 220; easing.type: Easing.OutCubic } }
+
+    onFanScrollTChanged: {
+        if (!root.fanActive || root.fanTargetIdx < 0) return;
+        const start = root.fanStartIdx;
+        const target = root.fanTargetIdx;
+        const dist = Math.abs(target - start);
+        const dir = target >= start ? 1 : -1;
+        const totalMs = root.fanHeadMs + root.fanMidMs + root.fanTailMs;
+        if (totalMs <= 0 || dist === 0) return;
+        const ms = root.fanScrollT * totalMs;
+
+        let p = start;
+        if (dist <= 16) {
+            // Kurze Distanz: weiches Ausrollen über alle Bilder
+            const u = Math.max(0, Math.min(1, root.fanScrollT));
+            const ease = 1 - Math.pow(1 - u, 4);
+            p = start + dir * dist * ease;
+        } else {
+            const head = 2;
+            const tail = 10;
+            if (ms <= root.fanHeadMs) {
+                // Phase 1: Kurzes Andrehen (erste 2 Bilder, InQuad)
+                const u = ms / Math.max(1, root.fanHeadMs);
+                p = start + dir * head * (u * u);
+            } else if (ms <= root.fanHeadMs + root.fanMidMs) {
+                // Phase 2: Schneller Durchlauf (Linear)
+                const u = (ms - root.fanHeadMs) / Math.max(1, root.fanMidMs);
+                p = start + dir * (head + (dist - head - tail) * u);
+            } else {
+                // Phase 3: Freilauf-Ausrollen über die letzten 10 Bilder (OutQuart)
+                const u = Math.max(0, Math.min(1, (ms - root.fanHeadMs - root.fanMidMs) / Math.max(1, root.fanTailMs)));
+                const ease = 1 - Math.pow(1 - u, 4);
+                p = start + dir * ((dist - tail) + tail * ease);
+            }
+        }
+        root.fanPos = p;
+        const idx = Math.max(0, Math.min(root.wpItems.length - 1, Math.round(p)));
+        if (idx !== root.fanCurrentIdx) root.fanCurrentIdx = idx;
+    }
+
+    FileView {
+        id: wpIndexWatcher
+        path: root.homeDir + "/.cache/wallpaper-picker-index.json"
+        watchChanges: true
+        printErrors: false
+        onFileChanged: reload()
+        onLoaded: {
+            const raw = text();
+            if (!raw || raw.trim().length === 0) return;
+            try {
+                const arr = JSON.parse(raw);
+                if (Array.isArray(arr)) {
+                    arr.sort((a, b) => (a.name || "").localeCompare(b.name || ""));
+                    root.wpItems = arr;
+                }
+            } catch (e) {}
+        }
+    }
+
+    FileView {
+        id: wpHubWatcher
+        path: root.homeDir + "/.cache/wallpaper-picker-hub.json"
+        watchChanges: true
+        printErrors: false
+        onFileChanged: reload()
+        onLoaded: {
+            const raw = text();
+            if (!raw || raw.trim().length === 0) return;
+            try {
+                const obj = JSON.parse(raw);
+                if (typeof obj.x === "number") root.fanHubFracX = Math.max(0, Math.min(1, obj.x));
+                if (typeof obj.y === "number") root.fanHubFracY = Math.max(0, Math.min(1, obj.y));
+            } catch (e) {}
+        }
+    }
+
+    Process {
+        id: applyWpProc
+        command: [root.homeDir + "/scripts/next-wallpaper.sh"]
+    }
+
+    function startWallpaperCycle() {
+        if (!root.active || root.fanActive) return;
+        const len = root.wpItems.length;
+        if (len <= 1) {
+            // Fallback falls Index noch nicht geladen
+            applyWpProc.command = [root.homeDir + "/scripts/next-wallpaper.sh"];
+            if (!applyWpProc.running) applyWpProc.running = true;
+            return;
+        }
+
+        const curPath = root.wallpaperPath.trim();
+        let curIdx = -1;
+        if (curPath.length > 0) {
+            for (let i = 0; i < len; i++) {
+                if (root.wpItems[i].path === curPath) {
+                    curIdx = i;
+                    break;
+                }
+            }
+        }
+        const startIdx = (curIdx >= 0) ? curIdx : 0;
+
+        let targetIdx = startIdx;
+        let guard = 0;
+        while (targetIdx === startIdx && guard < 20) {
+            targetIdx = Math.floor(Math.random() * len);
+            guard++;
+        }
+
+        const dist = Math.abs(targetIdx - startIdx);
+        if (dist <= 16) {
+            root.fanHeadMs = 0;
+            root.fanMidMs = 0;
+            root.fanTailMs = Math.max(1000, dist * 110);
+        } else {
+            const midDist = dist - 12; // minus head(2) + tail(10)
+            root.fanHeadMs = 160;
+            root.fanMidMs = Math.min(1800, Math.max(700, 600 + Math.round(midDist * 3)));
+            root.fanTailMs = 1200;
+        }
+        fanScrollAnim.duration = root.fanHeadMs + root.fanMidMs + root.fanTailMs;
+
+        console.log("[screensaver] cycleWallpaper start=" + startIdx + " target=" + targetIdx + " dist=" + dist + " dur=" + fanScrollAnim.duration + "ms");
+
+        root.fanStartIdx = startIdx;
+        root.fanTargetIdx = targetIdx;
+        root.fanCurrentIdx = startIdx;
+        root.fanPos = startIdx;
+        root.fanScrollT = 0;
+        root.fanFold = 0;
+        root.fanOpen = 0;
+        root.fanDeal = 0;
+        root.fanActive = true;
+        fanCycleAnim.restart();
+    }
+
+    function stopFanCycle() {
+        fanCycleAnim.stop();
+        root.fanActive = false;
+        root.fanTargetIdx = -1;
+        root.fanScrollT = 0;
+        root.fanFold = 0;
+        root.fanOpen = 0;
+        root.fanDeal = 0;
+    }
+
+    SequentialAnimation {
+        id: fanCycleAnim
+        // 1) Switcher auffalten
+        ParallelAnimation {
+            NumberAnimation { target: root; property: "fanFold"; to: 1; duration: 480; easing.type: Easing.OutCubic }
+            NumberAnimation { target: root; property: "fanDeal"; to: 1; duration: 420; easing.type: Easing.OutCubic }
+        }
+        // 2) 1 Sekunde Pause vor dem Scrollen
+        PauseAnimation { duration: 1000 }
+        // 3) Deterministischer 3-Phasen-Freilauf über fanScrollT (0 -> 1)
+        NumberAnimation {
+            id: fanScrollAnim
+            target: root
+            property: "fanScrollT"
+            from: 0
+            to: 1
+            duration: 2400
+            easing.type: Easing.Linear
+        }
+        ScriptAction {
+            script: {
+                if (root.fanTargetIdx >= 0 && root.fanTargetIdx < root.wpItems.length) {
+                    root.fanCurrentIdx = root.fanTargetIdx;
+                    root.fanPos = root.fanTargetIdx;
+                    console.log("[screensaver] cycleWallpaper landed on idx=" + root.fanTargetIdx + " (" + (root.wpItems[root.fanTargetIdx].name || "") + ")");
+                }
+            }
+        }
+        // 4) 1 Sekunde Pause beim gewählten Bild
+        PauseAnimation { duration: 1000 }
+        // 5) Aktivieren & Bloom-Übernahme
+        ScriptAction {
+            script: {
+                if (root.fanTargetIdx >= 0 && root.fanTargetIdx < root.wpItems.length) {
+                    const chosen = root.wpItems[root.fanTargetIdx];
+                    if (chosen && chosen.path) {
+                        applyWpProc.command = [root.homeDir + "/scripts/next-wallpaper.sh", chosen.path];
+                        applyWpProc.running = true;
+                    }
+                }
+            }
+        }
+        ParallelAnimation {
+            NumberAnimation { target: root; property: "fanOpen"; to: 1; duration: 460; easing.type: Easing.InOutCubic }
+            NumberAnimation { target: root; property: "fanDeal"; to: 0; duration: 260; easing.type: Easing.InCubic }
+        }
+        ScriptAction {
+            script: {
+                root.fanActive = false;
+                root.fanTargetIdx = -1;
+                root.fanScrollT = 0;
+                root.fanFold = 0;
+                root.fanOpen = 0;
+                root.fanDeal = 0;
+            }
+        }
+    }
+
+    Timer {
+        id: wallpaperCycleTimer
+        interval: 10000 // Erster Wechsel 10s nach Start, danach alle 3 Minuten
+        repeat: false
+        onTriggered: {
+            if (!root.active) return;
+            root.startWallpaperCycle();
+            interval = 180000;
+            restart();
+        }
     }
 
     FileView {
@@ -208,6 +470,10 @@ ShellRoot {
         }
         function triggerEasterEgg(): void {
             root.spawnEasterEgg();
+        }
+        function cycleWallpaper(): void {
+            if (!root.active) root.activate();
+            root.startWallpaperCycle();
         }
     }
 
@@ -362,6 +628,7 @@ ShellRoot {
                 MultiEffect {
                     anchors.fill: bgImage
                     source: bgImage
+                    z: 1
                     visible: root.wallpaperUrl.length > 0 && bgImage.status === Image.Ready
                     blurEnabled: true
                     blur: 0.35
@@ -372,6 +639,7 @@ ShellRoot {
 
                 Rectangle {
                     anchors.fill: parent
+                    z: 3
                     color: "#000000"
                     opacity: 0.75
                 }
@@ -380,6 +648,7 @@ ShellRoot {
                 Item {
                     id: dvdLayer
                     anchors.fill: parent
+                    z: 10
                     clip: true
                     visible: root.showDvdLogo
 
@@ -471,6 +740,7 @@ ShellRoot {
                 Item {
                     id: easterEggLayer
                     anchors.fill: parent
+                    z: 10
                     clip: true
                     visible: root.showEasterEggs
 
@@ -647,6 +917,7 @@ ShellRoot {
                 Item {
                     id: centerStage
                     anchors.fill: parent
+                    z: 20
 
                     property bool hasReadyCover: false
                     readonly property bool showMusicBox: root.musicVisible && hasReadyCover
@@ -988,6 +1259,7 @@ ShellRoot {
                     anchors.bottom: parent.bottom
                     anchors.bottomMargin: 24
                     anchors.horizontalCenter: parent.horizontalCenter
+                    z: 20
                     width: parent.width - 80
                     horizontalAlignment: Text.AlignHCenter
                     wrapMode: Text.Wrap
@@ -1000,10 +1272,197 @@ ShellRoot {
                     renderType: Text.NativeRendering
                 }
 
+                // 3b. Eingebettete Radial-Wedge-Fächer-Animation (geblurrt & abgedunkelt hinter Uhr/Cover/Cava)
+                Item {
+                    id: fanOverlay
+                    anchors.fill: parent
+                    z: 2
+                    visible: root.fanActive && modelData === root.primaryScreen
+
+                    readonly property real u: Math.max(0.85, Math.min(1.25, win.height / 1080))
+                    readonly property int side: 9
+                    readonly property int slots: side * 2 + 1
+                    readonly property real hubInset: 66 * u
+                    readonly property real hubTop: 180 * u
+                    readonly property real fanMax: 88 * Math.PI / 180
+                    readonly property real fanRatio: 0.68
+
+                    function hubTrack(x, y) {
+                        const l = hubInset, r = Math.max(l, width - hubInset);
+                        const t = Math.min(hubTop, height / 2), b = Math.max(t, height - hubInset);
+                        const pts = [
+                            Qt.point(l, Math.max(t, Math.min(b, y))),
+                            Qt.point(r, Math.max(t, Math.min(b, y))),
+                            Qt.point(Math.max(l, Math.min(r, x)), b)
+                        ];
+                        let best = pts[0], bestD = 1e12;
+                        for (const p of pts) {
+                            const d = (p.x - x) * (p.x - x) + (p.y - y) * (p.y - y);
+                            if (d < bestD) { best = p; bestD = d; }
+                        }
+                        return best;
+                    }
+
+                    readonly property point hubAt: hubTrack(root.fanHubFracX * width, root.fanHubFracY * height)
+                    readonly property real hubX: hubAt.x
+                    readonly property real hubY: hubAt.y
+
+                    function rayLength(a) {
+                        const dx = -Math.cos(a), dy = Math.sin(a);
+                        let t = 1e9;
+                        if (dx < -1e-6) t = Math.min(t, hubX / -dx);
+                        else if (dx > 1e-6) t = Math.min(t, (width - hubX) / dx);
+                        if (dy < -1e-6) t = Math.min(t, hubY / -dy);
+                        else if (dy > 1e-6) t = Math.min(t, (height - hubY) / dy);
+                        return t;
+                    }
+
+                    readonly property real fanAim: Math.atan2(height / 2 - hubY, hubX - width / 2)
+                    readonly property real fanFocus: Math.min(0.6 * fanMax, Math.atan(0.55 * Math.min(width, height) / Math.max(1, rayLength(fanAim))))
+
+                    function fanAngle(t) {
+                        const a = Math.abs(t);
+                        const F = fanFocus, M = fanMax;
+                        let r = a <= 0.5 ? 2 * F * a : F + (M - F) * (1 - Math.pow(fanRatio, a - 0.5)) / (1 - Math.pow(fanRatio, side));
+                        r = Math.min(r, M);
+                        if (root.fanOpen > 0) {
+                            const Fo = F + (M - F) * root.fanOpen;
+                            r = a <= 0.5 ? r * Fo / F : Fo + (r - F) * (M - Fo) / (M - F);
+                        }
+                        return (t < 0 ? -1 : 1) * r * root.fanFold;
+                    }
+
+                    Item {
+                        id: fanBladesLayer
+                        anchors.fill: parent
+                        visible: true
+                        layer.enabled: fanOverlay.visible
+                        layer.effect: MultiEffect {
+                            blurEnabled: true
+                            blur: 0.35
+                            blurMax: 24
+                            autoPaddingEnabled: false
+                        }
+
+                        Repeater {
+                            model: modelData === root.primaryScreen ? fanOverlay.slots : 0
+
+                            FanWedge {
+                                id: blade
+                                required property int index
+
+                                readonly property int centerIdx: Math.round(root.fanPos)
+                                readonly property int offsetFromCenter: index - fanOverlay.side
+                                readonly property int idx: {
+                                    if (root.wpItems.length === 0) return -1;
+                                    const base = Math.floor((root.fanPos + fanOverlay.side - index) / fanOverlay.slots) * fanOverlay.slots + index;
+                                    return base >= 0 && base < root.wpItems.length ? base : (centerIdx + offsetFromCenter);
+                                }
+                                readonly property bool live: idx >= 0 && idx < root.wpItems.length
+                                readonly property var entry: live ? root.wpItems[idx] : null
+                                readonly property real d: idx - root.fanPos
+                                readonly property real near: Math.max(0, 1 - Math.abs(d))
+                                readonly property bool chosenOne: idx === root.fanCurrentIdx
+                                readonly property color swatch: (entry && entry.swatches && entry.swatches[0]) ? Qt.color(entry.swatches[0]) : "#1b1619"
+
+                                screenW: win.width
+                                screenH: win.height
+                                hubX: fanOverlay.hubX
+                                hubY: fanOverlay.hubY
+                                a0: fanOverlay.fanAim + fanOverlay.fanAngle(d - 0.5)
+                                a1: fanOverlay.fanAim + fanOverlay.fanAngle(d + 0.5)
+                                visible: fanOverlay.visible && live && a1 - a0 > 0.0004 && opacity > 0.01
+                                z: chosenOne ? 4 : Math.max(0, 3 - Math.abs(d) * 0.2)
+                                opacity: Math.min(1, root.fanFold * 3) * (chosenOne ? 1 : (1 - Math.pow(root.fanOpen, 3)))
+
+                                source: (fullPic.status === Image.Ready && Math.abs(d) <= 1.2) ? fullPic : thumbPic
+                                sourceAspect: (fullPic.status === Image.Ready && Math.abs(d) <= 1.2 && fullPic.implicitHeight > 0)
+                                              ? (fullPic.implicitWidth / fullPic.implicitHeight)
+                                              : (thumbPic.implicitHeight > 0 ? thumbPic.implicitWidth / thumbPic.implicitHeight : 16 / 9)
+                                picture: (thumbPic.status === Image.Ready || fullPic.status === Image.Ready) ? 1 : 0
+                                solid: 1
+                                fill: blade.swatch
+                                dim: (1 - near) * 0.42
+                                shade: 0.28 * (1 - root.fanOpen)
+                                edge0: (0.42 + 0.58 * near) * (1 - root.fanOpen)
+                                edge1: near * (1 - root.fanOpen)
+                                lineColor: near > 0.5 ? root.fanAccent : Qt.rgba(1, 1, 1, 0.55)
+                                lineWidth: (near > 0.5 ? 1.8 : 1.1) * fanOverlay.u
+
+                                Image {
+                                    id: thumbPic
+                                    visible: false
+                                    asynchronous: true
+                                    source: (blade.entry && blade.entry.thumb) ? "file://" + blade.entry.thumb : ""
+                                    sourceSize: Qt.size(360, 202)
+                                    fillMode: Image.PreserveAspectCrop
+                                }
+
+                                Image {
+                                    id: fullPic
+                                    visible: false
+                                    asynchronous: true
+                                    source: (blade.entry && Math.abs(blade.d) <= 1.5 && blade.entry.path) ? "file://" + blade.entry.path : ""
+                                    sourceSize: Qt.size(Math.min(2560, win.width), Math.min(1440, win.height))
+                                    fillMode: Image.PreserveAspectCrop
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 3c. Dezentes Zähler-Dial & Wallpaper-Name (abgedimmt, unterhalb Uhr/Cover/Cava)
+                Item {
+                    id: fanHud
+                    anchors.fill: parent
+                    z: 15
+                    visible: fanOverlay.visible
+
+                    FanHub {
+                        u: fanOverlay.u
+                        x: fanOverlay.hubX - width / 2
+                        y: fanOverlay.hubY - height / 2
+                        number: root.wpItems.length > 0 ? root.fanCurrentIdx + 1 : 0
+                        total: String(root.wpItems.length)
+                        label: "AUTO"
+                        spin: -root.fanPos * 12
+                        aim: fanOverlay.fanAim
+                        accent: root.fanAccent
+                        ink: "#eee8e8"
+                        muted: "#b4a3a5"
+                        surface: "#1b1619"
+                        opacity: 0.55 * Math.min(1, root.fanDeal * 1.4) * (1 - root.fanOpen)
+                    }
+
+                    Column {
+                        anchors.left: parent.left
+                        anchors.bottom: parent.bottom
+                        anchors.leftMargin: 36 * fanOverlay.u
+                        anchors.bottomMargin: 36 * fanOverlay.u
+                        spacing: 4 * fanOverlay.u
+                        opacity: 0.55 * root.fanDeal * (1 - root.fanOpen)
+
+                        Text {
+                            text: root.fanActiveItem ? root.fanActiveItem.name : ""
+                            color: "#f4f4f8"
+                            font.pixelSize: 22 * fanOverlay.u
+                            font.weight: Font.DemiBold
+                            elide: Text.ElideRight
+                        }
+
+                        Text {
+                            text: root.fanActiveItem ? (root.fanActiveItem.folder || "") : ""
+                            color: root.fanAccent
+                            font.pixelSize: 12.5 * fanOverlay.u
+                        }
+                    }
+                }
+
                 // 4. Eingabe-Fänger: >15 px Mausbewegung oder Klick beendet sofort
                 MouseArea {
                     id: inputCatcher
                     anchors.fill: parent
+                    z: 100
                     hoverEnabled: true
                     acceptedButtons: Qt.AllButtons
                     cursorShape: Qt.BlankCursor

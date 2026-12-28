@@ -13,6 +13,8 @@ ShellRoot {
 
     property bool open: false
     property bool choosing: false
+    property bool autoMode: false
+    property int autoTargetIndex: -1
     property var allItems: []
     property var filteredItems: []
     property var favouritesMap: ({})
@@ -31,8 +33,15 @@ ShellRoot {
     property real deal: 0      // 0..1 HUD entrance
 
     Behavior on pos {
-        enabled: !root.scrubbing && !fanDrag.active
+        enabled: !root.scrubbing && !fanDrag.active && !autoRollAnim.running
         NumberAnimation { duration: 280; easing.type: Easing.OutCubic }
+    }
+
+    onPosChanged: {
+        if (autoRollAnim.running && root.filteredItems.length > 0) {
+            const idx = Math.max(0, Math.min(root.filteredItems.length - 1, Math.round(root.pos)));
+            if (idx !== root.currentIndex) root.currentIndex = idx;
+        }
     }
 
     property bool scrubbing: false
@@ -289,6 +298,8 @@ ShellRoot {
     }
 
     function openPicker() {
+        autoRollAnim.stop();
+        root.autoMode = false;
         root.choosing = false;
         root.searchQuery = "";
         root.searchOpen = false;
@@ -310,8 +321,77 @@ ShellRoot {
         });
     }
 
+    function autoRandom() {
+        if (root.open || root.choosing || root.autoMode) return;
+        root.onlyFavourites = false;
+        root.searchQuery = "";
+        root.searchOpen = false;
+        searchInput.text = "";
+        themeWatcher.reload();
+        currentWpWatcher.reload();
+        favWatcher.reload();
+        if (root.allItems.length <= 1) {
+            indexWatcher.reload();
+            return;
+        }
+        root.applyFilter(false);
+        const len = root.filteredItems.length;
+        if (len <= 1) return;
+
+        // Aktuelles Wallpaper bestimmen, damit wir sicher ein anderes wählen
+        let curIdx = -1;
+        if (root.currentWallpaper.length > 0) {
+            for (let i = 0; i < len; i++) {
+                if (root.filteredItems[i].path === root.currentWallpaper) {
+                    curIdx = i;
+                    break;
+                }
+            }
+        }
+
+        let targetIdx = curIdx;
+        let guard = 0;
+        while ((targetIdx === curIdx || targetIdx < 0) && guard < 20) {
+            targetIdx = Math.floor(Math.random() * len);
+            guard++;
+        }
+
+        // Direkt vom aktuellen Wallpaper zum echten Zufallsbild durchscrollen
+        const startIdx = (curIdx >= 0) ? curIdx : 0;
+        const dist = Math.abs(targetIdx - startIdx);
+        autoPosAnim.duration = Math.min(3200, Math.max(2500, 2100 + Math.round(dist * 3)));
+
+        root.autoTargetIndex = targetIdx;
+        root.autoMode = true;
+        root.choosing = false;
+        root.fanOpen = 0;
+        root.fold = 0;
+        root.deal = 0;
+        root.scrubbing = true;
+        root.currentIndex = startIdx;
+        root.pos = startIdx;
+        root.scrubbing = false;
+        root.open = true;
+
+        autoPosAnim.from = startIdx;
+        autoPosAnim.to = targetIdx;
+        autoRollAnim.restart();
+    }
+
+    function cancelAuto() {
+        if (!root.autoMode) return;
+        autoRollAnim.stop();
+        bloomAnim.stop();
+        root.autoMode = false;
+        root.autoTargetIndex = -1;
+        root.closePicker();
+    }
+
     function closePicker() {
         if (!root.open) return;
+        autoRollAnim.stop();
+        root.autoMode = false;
+        root.autoTargetIndex = -1;
         root.choosing = false;
         root.searchOpen = false;
         searchInput.focus = false;
@@ -384,9 +464,41 @@ ShellRoot {
         onFinished: {
             root.open = false;
             root.choosing = false;
+            root.autoMode = false;
+            root.autoTargetIndex = -1;
             root.fanOpen = 0;
             root.fold = 0;
             root.deal = 0;
+        }
+    }
+
+    SequentialAnimation {
+        id: autoRollAnim
+        ParallelAnimation {
+            NumberAnimation { target: root; property: "fold"; to: 1; duration: 480; easing.type: Easing.OutCubic }
+            NumberAnimation { target: root; property: "deal"; to: 1; duration: 420; easing.type: Easing.OutCubic }
+        }
+        NumberAnimation {
+            id: autoPosAnim
+            target: root
+            property: "pos"
+            duration: 3000
+            // Deluxe Speed-Ramp: weich anfahren, zügig durchziehen, lang & sanft ausrollen
+            easing.type: Easing.BezierSpline
+            easing.bezierCurve: [0.35, 0.0, 0.12, 1.0, 1.0, 1.0]
+        }
+        ScriptAction {
+            script: {
+                if (root.autoTargetIndex >= 0 && root.autoTargetIndex < root.filteredItems.length) {
+                    root.currentIndex = root.autoTargetIndex;
+                }
+            }
+        }
+        PauseAnimation { duration: 850 }
+        ScriptAction {
+            script: {
+                if (root.autoMode) root.applySelected(true);
+            }
         }
     }
 
@@ -457,6 +569,8 @@ ShellRoot {
         function toggle(): void { root.togglePicker(); }
         function open(): void { root.openPicker(); }
         function close(): void { root.closePicker(); }
+        function autoRandom(): void { root.autoRandom(); }
+        function cancelAuto(): void { root.cancelAuto(); }
         function refresh(): void { refreshIndexProc.running = true; }
     }
 
@@ -475,7 +589,7 @@ ShellRoot {
 
         WlrLayershell.layer: WlrLayer.Overlay
         WlrLayershell.namespace: "quickshell-wallpaper-picker"
-        WlrLayershell.keyboardFocus: root.open ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+        WlrLayershell.keyboardFocus: (root.open && !root.autoMode) ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
         exclusionMode: ExclusionMode.Ignore
 
         anchors {
@@ -686,6 +800,7 @@ ShellRoot {
                     onPositionChanged: (m) => hoveredIdx = bladeAt(m.x, m.y)
                     onExited: hoveredIdx = -1
                     onClicked: (m) => {
+                        if (root.autoMode) { root.cancelAuto(); return; }
                         if (root.choosing) return;
                         const idx = bladeAt(m.x, m.y);
                         if (idx === -1) return;
@@ -696,6 +811,7 @@ ShellRoot {
                         }
                     }
                     onDoubleClicked: (m) => {
+                        if (root.autoMode) { root.cancelAuto(); return; }
                         if (root.choosing) return;
                         const idx = bladeAt(m.x, m.y);
                         if (idx >= 0) {
@@ -704,7 +820,7 @@ ShellRoot {
                         }
                     }
                     onWheel: (wheel) => {
-                        if (root.choosing) return;
+                        if (root.autoMode || root.choosing) return;
                         if (wheel.angleDelta.y > 0 || wheel.angleDelta.x > 0) root.step(-1);
                         else if (wheel.angleDelta.y < 0 || wheel.angleDelta.x < 0) root.step(1);
                     }

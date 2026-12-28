@@ -1318,9 +1318,12 @@ def main() -> None:
     # Govee Schreibtisch-Bars (sofort parallel zu OpenRGB per lokalem LAN-UDP, non-blocking)
     govee_script = Path("/home/dennis/scripts/sync-govee-bars.py")
     if govee_script.is_file() and (Path.home() / ".cache/govee-sync-enabled").exists():
+        govee_cmd = [str(govee_script)]
+        if SCREENSAVER_ACTIVE_FLAG.exists():
+            govee_cmd.append("--brightness-scale=0.20")
         try:
             subprocess.Popen(
-                [str(govee_script)],
+                govee_cmd,
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
                 start_new_session=True,

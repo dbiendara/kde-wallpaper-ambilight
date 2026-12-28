@@ -1,0 +1,1 @@
+../wallpaper-picker/FanHub.qml
