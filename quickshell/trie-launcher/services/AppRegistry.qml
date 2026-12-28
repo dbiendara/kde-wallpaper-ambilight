@@ -126,14 +126,16 @@ Singleton {
 
     // ── Running apps ─────────────────────────────────────────────────────────
 
-    // Starts `app`, or one of its desktop actions ("New Private Window").
+    // Starts `app`, or one of its desktop actions ("New Private Window"),
+    // in its own transient systemd scope so it survives launcher restarts.
     function launch(app, action) {
         const words = action ? action.command : app ? app.command : null
         if (!words || words.length === 0)
             return false
 
+        const inner = app.terminal ? [terminal, "-e"].concat(words) : words
         Quickshell.execDetached({
-            command: app.terminal ? [terminal, "-e"].concat(words) : words,
+            command: ["systemd-run", "--user", "--scope", "--quiet", "--collect", "--"].concat(inner),
             workingDirectory: app.workingDirectory || Quickshell.env("HOME")
         })
         _countLaunch(app)

@@ -127,21 +127,36 @@ LauncherStage {
         const favs = Services.AppRegistry.favoriteApps;
         if (w.typed.trim().length === 0 && favs.length > 0) {
             showingFavorites = true;
-            dead = true;
-            tree = { top: [], best: favs[0].id, total: favs.length, rows: favs.length };
-            grafts = favs.map(a => ({
-                        kind: "leaf",
-                        key: "F" + a.id,
-                        path: "",
-                        label: "",
-                        ids: [a.id],
-                        w: 1
-                    }));
+            dead = false;
+            const folded = AppTrie.view(trie, w.node, 0);
+            const favGroup = {
+                kind: "inner",
+                key: "N__fav__",
+                path: "",
+                label: "★",
+                ids: favs.map(a => a.id),
+                w: Math.max(1, folded.total * 0.45),
+                children: favs.map(a => ({
+                            kind: "leaf",
+                            key: "F" + a.id,
+                            path: "",
+                            label: "",
+                            ids: [a.id],
+                            w: Math.max(1, folded.total * 0.12)
+                        }))
+            };
+            tree = {
+                top: [favGroup].concat(folded.top),
+                best: favs[0].id,
+                total: folded.total,
+                rows: favs.length + folded.rows
+            };
+            grafts = [];
             relayout(true);
             return;
         }
-        showingFavorites = false;
         const v = AppTrie.view(trie, w.node, budget);
+        showingFavorites = false;
         dead = w.matched < w.typed.length || v.rows === 0;
         tree = v;
         if (dead) {
@@ -166,6 +181,8 @@ LauncherStage {
         if (dead)
             return grafts.length > 0 ? grafts[0].key : "";
         const best = tree.best;
+        if (showingFavorites && nodes.some(n => n.key === "F" + best))
+            return "F" + best;
         if (nodes.some(n => n.key === "L" + best))
             return "L" + best;
         const bud = nodes.find(n => n.kind === "bud" && n.ids.includes(best));
@@ -192,16 +209,38 @@ LauncherStage {
         if (fresh || !probe.rows.includes(sel))
             sel = defaultSel(probe.nodes.filter(n => n.kind !== "inner"));
         const app = sel.length > 1 && sel[0] !== "N" ? trie.byId[sel.slice(1)] : null;
-        const selH = app ? Math.max(rowH, 60) + ((app.comment || app.genericName) ? 24 : 0) + (app.actions.length > 0 || app.terminal ? 36 : 0) + 12 : rowH;
+        const effectiveRowH = showingFavorites ? 44 : rowH;
+        const selH = app ? Math.max(effectiveRowH, 58) + ((app.comment || app.genericName) ? 22 : 0) + (app.actions.length > 0 || app.terminal ? 32 : 0) + 10 : effectiveRowH;
         const placed = AppTrie.place(top, {
             x: ox,
             y: oy,
             colW: colW,
-            rowH: rowH,
+            rowH: effectiveRowH,
             selH: selH,
             room: room,
             sel: sel
         });
+        // Keep the open ★ Favorites branch anchored near the top edge (not centered with dead space above)
+        if (showingFavorites && sel[0] === "F" && placed.nodes.length > 0) {
+            let minY = 1e9;
+            for (const n of placed.nodes) {
+                if (n.y < minY) minY = n.y;
+            }
+            const wantTop = freeT + 115;
+            if (minY > wantTop || minY < wantTop - 20) {
+                const shift = wantTop - minY;
+                for (const n of placed.nodes) {
+                    n.y += shift;
+                }
+                const byKey = {};
+                for (const n of placed.nodes) byKey[n.key] = n;
+                for (const n of placed.nodes) {
+                    const parent = byKey[n.parentKey];
+                    n.px = parent ? parent.x : ox;
+                    n.py = parent ? parent.y : oy;
+                }
+            }
+        }
         selKey = sel;
         rows = placed.rows;
         sync(placed.nodes);
@@ -219,7 +258,7 @@ LauncherStage {
             ny: n.y,
             px: n.px,
             py: n.py,
-            wn: showingFavorites ? 0.8 : dead ? 0.3 : Math.min(1, n.w / total),
+            wn: n.key[0] === "F" ? 0.65 : dead ? 0.3 : Math.min(1, n.w / total),
             lit: n.lit,
             sel: n.sel,
             appId: n.kind === "leaf" ? n.ids[0] : "",
@@ -470,7 +509,7 @@ LauncherStage {
             x: root.freeL + 40
             y: root.freeT + 28
             text: root.showingFavorites
-                ? ("★  FAVORITEN   ·   " + root.grafts.length)
+                ? ("★  FAVORITEN   ·   " + Services.AppRegistry.favoriteApps.length + "   +   ALLE APPS")
                 : (root.label(root.word("launcher")) + "   ·   " + (root.dead ? root.grafts.length : root.leafCount))
             font.family: root.uiFont
             font.pixelSize: 13
